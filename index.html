@@ -390,12 +390,15 @@ $("hint").textContent="กำลังโหลดคำศัพท์…";
 try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:"||location.hostname==="localhost")&&window.top===window&&!/claude/.test(location.hostname)){
   const sw=navigator.serviceWorker,off=document.getElementById("off"),had=!!sw.controller,C="hsk-files";
   let busy=false,again=false,last=Date.now();
+  const MIR=(()=>{const hn=location.hostname;if(!hn.endsWith(".github.io"))return[];const u=hn.split(".")[0],r=location.pathname.split("/").filter(Boolean)[0];if(!r||r.includes("."))return[];return["cdn","fastly","gcore"].map(x=>`https://${x}.jsdelivr.net/gh/${u}/${r}@main/`)})();
+  const tget=(u,ms)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);return fetch(u,{cache:"no-store",signal:ac.signal}).then(r=>{if(!r.ok)throw 0;return r}).finally(()=>clearTimeout(t))};
+  const anyGet=async(p,q)=>{const us=[p+q,...MIR.map(m=>m+p+q)];for(const u of us){try{return await tget(u,u===us[0]?20000:30000)}catch(_){}}throw 0};
   const nice=p=>p.startsWith("strokes/")?"ลำดับขีด":p.startsWith("chars/")?"ตัวอักษร":p.startsWith("det/")?"รายละเอียดคำ":"ไฟล์หลัก";
   async function fill(){if(busy){again=true;return}busy=true;again=false;let act=3;
     try{
       const ac0=new AbortController(),t0=setTimeout(()=>ac0.abort(),20000);
       const mc=await caches.open("hsk-meta");let L;
-      try{L=await fetch("files.json?t="+Date.now(),{cache:"no-store",signal:ac0.signal}).then(r=>{if(!r.ok)throw 0;return r.json()});await mc.put("files.json",new Response(JSON.stringify(L)))}
+      try{L=await anyGet("files.json","?t="+Date.now()).then(r=>r.json());await mc.put("files.json",new Response(JSON.stringify(L)))}
       catch(e){const m=await mc.match("files.json");if(!m)throw e;L=await m.json()}finally{clearTimeout(t0)}
       const F=L.files,abs=p=>new URL(p+"?h="+F[p],location.href.replace(/[^/]*$/,"")).href,all=Object.keys(F),total=all.length;
       const c=await caches.open(C),have=new Set((await c.keys()).map(r=>r.url));
@@ -405,8 +408,8 @@ try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:
         else if(!act&&failed)off.innerHTML=`ลงเครื่องแล้ว ${done}/${total} ไฟล์ (${pc}%) · บางไฟล์โหลดไม่ได้ <button id="offr">แตะเพื่อโหลดต่อ</button>`;
         else off.textContent=`กำลังดาวน์โหลดลงเครื่อง ${done}/${total} ไฟล์ (${pc}%) · ${cur} · เปิดแอปค้างไว้จนครบ`};
       show();
-      const one=async p=>{for(let i=0;i<3;i++){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),40000);
-        try{const r=await fetch(abs(p),{cache:"no-store",signal:ac.signal});if(!r.ok)throw 0;const b=await r.blob();await c.put(abs(p),new Response(b,{headers:{"Content-Type":r.headers.get("Content-Type")||"application/json"}}));return true}
+      const one=async p=>{for(let i=0;i<2;i++){const t=0;
+        try{const r=await anyGet(p,"?h="+F[p]);const b=await r.blob();await c.put(abs(p),new Response(b,{headers:{"Content-Type":r.headers.get("Content-Type")||"application/json"}}));return true}
         catch(_){await new Promise(z=>setTimeout(z,1500*(i+1)))}finally{clearTimeout(t)}}return false};
       const worker=async()=>{while(q.length){const p=q.shift();cur="กำลังโหลด"+nice(p);show();if(await one(p))done++;else failed++;last=Date.now();show()}act--;show()};
       await Promise.all([worker(),worker(),worker()]);show();

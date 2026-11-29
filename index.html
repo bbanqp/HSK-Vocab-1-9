@@ -387,18 +387,35 @@ $("hint").textContent="กำลังโหลดคำศัพท์…";
 }
 </script>
 <script>
-try{if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")&&window.top===window&&!/claude/.test(location.hostname)){
-  const sw=navigator.serviceWorker,off=document.getElementById("off"),had=!!sw.controller;
+try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:"||location.hostname==="localhost")&&window.top===window&&!/claude/.test(location.hostname)){
+  const sw=navigator.serviceWorker,off=document.getElementById("off"),had=!!sw.controller,C="hsk-files";
+  let busy=false,again=false,last=Date.now();
+  const nice=p=>p.startsWith("strokes/")?"ลำดับขีด":p.startsWith("chars/")?"ตัวอักษร":p.startsWith("det/")?"รายละเอียดคำ":"ไฟล์หลัก";
+  async function fill(){if(busy){again=true;return}busy=true;again=false;let act=3;
+    try{
+      const ac0=new AbortController(),t0=setTimeout(()=>ac0.abort(),20000);
+      const mc=await caches.open("hsk-meta");let L;
+      try{L=await fetch("files.json?t="+Date.now(),{cache:"no-store",signal:ac0.signal}).then(r=>{if(!r.ok)throw 0;return r.json()});await mc.put("files.json",new Response(JSON.stringify(L)))}
+      catch(e){const m=await mc.match("files.json");if(!m)throw e;L=await m.json()}finally{clearTimeout(t0)}
+      const F=L.files,abs=p=>new URL(p+"?h="+F[p],location.href.replace(/[^/]*$/,"")).href,all=Object.keys(F),total=all.length;
+      const c=await caches.open(C),have=new Set((await c.keys()).map(r=>r.url));
+      const q=all.filter(p=>!have.has(abs(p)));let done=total-q.length,failed=0,cur="";
+      const show=()=>{const pc=Math.round(done/total*100);
+        if(done>=total)off.textContent="✓ ใช้งานแบบไม่มีเน็ตได้แล้ว";
+        else if(!act&&failed)off.innerHTML=`ลงเครื่องแล้ว ${done}/${total} ไฟล์ (${pc}%) · บางไฟล์โหลดไม่ได้ <button id="offr">แตะเพื่อโหลดต่อ</button>`;
+        else off.textContent=`กำลังดาวน์โหลดลงเครื่อง ${done}/${total} ไฟล์ (${pc}%) · ${cur} · เปิดแอปค้างไว้จนครบ`};
+      show();
+      const one=async p=>{for(let i=0;i<3;i++){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),40000);
+        try{const r=await fetch(abs(p),{cache:"no-store",signal:ac.signal});if(!r.ok)throw 0;const b=await r.blob();await c.put(abs(p),new Response(b,{headers:{"Content-Type":r.headers.get("Content-Type")||"application/json"}}));return true}
+        catch(_){await new Promise(z=>setTimeout(z,1500*(i+1)))}finally{clearTimeout(t)}}return false};
+      const worker=async()=>{while(q.length){const p=q.shift();cur="กำลังโหลด"+nice(p);show();if(await one(p))done++;else failed++;last=Date.now();show()}act--;show()};
+      await Promise.all([worker(),worker(),worker()]);show();
+    }catch(e){off.innerHTML=`เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ · ลองเปิด VPN แล้ว <button id="offr">แตะเพื่อลองใหม่</button>`}
+    busy=false;if(again)fill()}
   off.textContent="กำลังเตรียมดาวน์โหลดข้อมูลลงเครื่อง…";
-  const show=d=>{const pc=Math.round(d.done/d.total*100);
-    if(d.done>=d.total)off.textContent="✓ ใช้งานแบบไม่มีเน็ตได้แล้ว";
-    else if(!d.running&&d.failed)off.innerHTML=`ลงเครื่องแล้ว ${d.done}/${d.total} ไฟล์ (${pc}%) · เน็ตเชื่อมต่อไม่ได้ ลองเปิด VPN แล้ว <button id="offr">แตะเพื่อโหลดต่อ</button>`;
-    else off.textContent=`กำลังดาวน์โหลดลงเครื่อง ${d.done}/${d.total} ไฟล์ (${pc}%) · เปิดแอปค้างไว้จนครบ`};
-  const fill=()=>sw.ready.then(r=>{r.active&&r.active.postMessage("fill")}).catch(()=>{});
-  sw.addEventListener("message",e=>{if(e.data&&e.data.prog)show(e.data.prog)});
   off.addEventListener("click",e=>{if(e.target.id==="offr"){off.textContent="กำลังลองใหม่…";fill()}});
-  let re=false;sw.addEventListener("controllerchange",()=>{if(had&&!re){re=true;location.reload()}else fill()});
-  sw.register("sw.js").then(fill,()=>{off.innerHTML=`ติดตั้งลงเครื่องไม่สำเร็จ เน็ตเชื่อมต่อไม่ได้ ลองเปิด VPN แล้ว <button onclick="location.reload()">แตะเพื่อลองใหม่</button>`});
+  let re=false;sw.addEventListener("controllerchange",()=>{if(had&&!re){re=true;location.reload()}});
+  sw.register("sw.js").catch(()=>{});fill();
   addEventListener("online",fill);document.addEventListener("visibilitychange",()=>{if(!document.hidden)fill()});
 }}catch(e){}
 </script>

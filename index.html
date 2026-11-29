@@ -181,7 +181,9 @@ const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
 const NBD=16,NBC=24,hk=s=>[...s].reduce((a,c)=>a+c.codePointAt(0),0)%NBD,cb=c=>c.codePointAt(0)%NBC;
 const detP={},detDone=new Set(),chP={},chDone=new Set();
 const fromArr=a=>{const w={h:a[0],p:a[1],th:a[2],lv:a[3],pos:a[4]?a[4].split(","):[],f:a[5],n:a[6]};if(a[7])w.id=a[7];return w};
-const getJ=(u,ms=20000)=>{const ac=window.AbortController?new AbortController():null,t=setTimeout(()=>ac&&ac.abort(),ms);return fetch(u,ac?{signal:ac.signal}:{}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).finally(()=>clearTimeout(t))};
+const netJ=(u,ms)=>{const ac=window.AbortController?new AbortController():null,t=setTimeout(()=>ac&&ac.abort(),ms);return fetch(u,ac?{signal:ac.signal}:{}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).finally(()=>clearTimeout(t))};
+let HFP=null;window.setHF=L=>{HFP=Promise.resolve(L)};const HF=()=>HFP||(HFP=(window.caches?caches.open("hsk-meta").then(c=>c.match("files.json")).then(r=>r?r.json():null).catch(()=>null):Promise.resolve(null)).then(L=>{if(!L)HFP=null;return L}));
+const getJ=(u,ms=20000)=>HF().then(L=>{if(!L||!L.files||!L.files[u])return null;const k=new URL(u+"?h="+L.files[u],location.href.replace(/[^/]*$/,"")).href;return caches.open("hsk-files").then(c=>c.match(k)).then(r=>r?r.json():null)}).catch(()=>null).then(j=>j||netJ(u,ms));
 const loadDet=w=>{if(!DATA.split)return Promise.resolve();const b=hk(K(w));return detP[b]||(detP[b]=getJ(`det-${b}.json`).then(o=>{for(const k in o){const x=WMAP[k];if(x)Object.assign(x,o[k])}detDone.add(b)}).catch(e=>{delete detP[b];throw e}))};
 const loadChars=s=>{if(!DATA.split)return Promise.resolve();return Promise.all([...new Set([...s].map(cb))].map(b=>chP[b]||(chP[b]=getJ(`chars-${b}.json`).then(o=>{Object.assign(CHARS,o);chDone.add(b)}).catch(e=>{delete chP[b];throw e}))))};
 const ensureChars=s=>loadChars(s).then(()=>{const comp=[...s].flatMap(c=>CHARS[c]?.d||[]).join("");return comp?loadChars(comp):null});
@@ -372,8 +374,8 @@ new MutationObserver(render).observe(document.documentElement,{attributes:true,a
 function use(d,msg){const words=d.split?d.words.map(fromArr):(Array.isArray(d)?d:d.words);if(!Array.isArray(words)||!words.every(w=>w&&w.h&&typeof w.f==="number"))throw new Error("bad");
   DATA={meta:d.meta||{sets:Math.max(1,...words.map(w=>w.f))},words,split:!!d.split};CHARS=d.split?{}:(d.chars||{});WMAP={};for(const w of words)WMAP[K(w)]=w;state.sel=null;state.locked=false;state.nav=[];
   fillSelects();render();if(msg)$("msg").textContent=msg}
-const loadMain=()=>fetch("core1.json").then(r=>{if(!r.ok)throw 0;return r.json()});
-function loadMore(){if(!DATA.split)return;fetch("core2.json").then(r=>r.json()).then(o=>{const ws=o.words.map(fromArr);for(const w of ws){DATA.words.push(w);WMAP[K(w)]=w}
+const loadMain=()=>getJ("core1.json");
+function loadMore(){if(!DATA.split)return;getJ("core2.json").then(o=>{const ws=o.words.map(fromArr);for(const w of ws){DATA.words.push(w);WMAP[K(w)]=w}
   const v=$("lv").value,lvs=[...new Set(DATA.words.map(w=>w.lv))].sort((a,b)=>a-b);$("lv").innerHTML=`<option value="all">ทุกระดับ HSK</option>`+lvs.map(l=>`<option value="${l}">HSK ${l==7?"7–9":l}</option>`).join("");$("lv").value=v;
   if(state.q.trim()||state.lv==="all"){build();list()}else summary()}).catch(()=>{})}
 $("apply").addEventListener("click",()=>{try{const d=JSON.parse($("ta").value);use(d,`ใช้ข้อมูลแล้ว ${(d.words||d).length} คำ`);try{localStorage.setItem("hskvocab2",JSON.stringify(DATA))}catch(e){}}catch(e){$("msg").textContent="อ่าน JSON ไม่ได้ ทุกคำต้องมีอย่างน้อย h และ f"}});
@@ -399,7 +401,7 @@ try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:
       const ac0=new AbortController(),t0=setTimeout(()=>ac0.abort(),20000);
       const mc=await caches.open("hsk-meta");let L;
       try{L=await anyGet("files.json","?t="+Date.now()).then(r=>r.json());await mc.put("files.json",new Response(JSON.stringify(L)))}
-      catch(e){const m=await mc.match("files.json");if(!m)throw e;L=await m.json()}finally{clearTimeout(t0)}
+      catch(e){const m=await mc.match("files.json");if(!m)throw e;L=await m.json()}finally{clearTimeout(t0)}if(window.setHF)setHF(L);
       const F=L.files,abs=p=>new URL(p+"?h="+F[p],location.href.replace(/[^/]*$/,"")).href,all=Object.keys(F),total=all.length;
       const c=await caches.open(C),have=new Set((await c.keys()).map(r=>r.url));
       const q=all.filter(p=>!have.has(abs(p)));let done=total-q.length,failed=0,cur="";

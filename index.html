@@ -33,6 +33,14 @@ h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0;text-wrap:balance}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px}
 input[type=search],select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--ink)}
 input[type=search]{flex:1 1 200px}
+.qwrap{position:relative;flex:1 1 220px;display:flex}.qwrap input{flex:1;width:100%}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:50;background:var(--paper);border:1px solid var(--rule);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);max-height:min(60vh,460px);overflow:auto;-webkit-overflow-scrolling:touch}
+.sug[hidden]{display:none}
+.sug .sh{padding:8px 12px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--rule)}
+.sug button{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid var(--rule);background:none;color:var(--ink);font:inherit;cursor:pointer;min-height:52px}
+.sug button:last-child{border-bottom:0}.sug button:hover,.sug button.on{background:var(--bg)}
+.sug .sz{font-size:22px;font-weight:700;grid-row:span 2}.sug .sp{font-size:15px}.sug .st{font-size:14px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sug .sl{grid-row:span 2;font-size:12px;color:var(--mute);border:1px solid var(--rule);border-radius:999px;padding:2px 8px;white-space:nowrap}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
 .seg button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:0;background:var(--paper);color:var(--ink);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -134,7 +142,7 @@ background-size:100% 1px,1px 100%,100% 100%,100% 100%;background-position:center
   <p class="lead">คำไหนออกสอบบ่อย ต้องรู้คำนั้นก่อน</p><p class="note" id="off" style="margin:4px 0 0"></p>
   <p class="sub">วงยิ่งใหญ่ = ยิ่งเจอในข้อสอบหลายชุด · ลากเพื่อหมุนหาคำ แตะคำเพื่อหยุดและดูรายละเอียด แตะซ้ำเพื่อให้หมุนต่อ</p>
   <div class="ctl">
-    <input type="search" id="q" placeholder="ค้นหาทุกระดับ: ตัวจีน พินอิน หรือคำแปลไทย" aria-label="ค้นหาคำ">
+    <div class="qwrap"><input type="search" id="q" placeholder="ค้นหา: ตัวจีน พินอิน (zai) หรือคำไทย" aria-label="ค้นหาคำ" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-controls="sug" aria-expanded="false"><div class="sug" id="sug" role="listbox" hidden></div></div>
     <select id="lv" aria-label="กรองระดับ HSK"></select>
     <select id="pos" aria-label="กรองชนิดคำ"></select>
   </div>
@@ -177,13 +185,13 @@ const T1="āēīōūǖĀĒĪŌŪ",T2="áéíóúǘÁÉÍÓÚ",T3="ǎěǐǒǔǚǍ
 const GLOBE_MAX=120,MAP_MAX=600,LIST_STEP=200,UP=1.7;
 const RM=matchMedia("(prefers-reduced-motion:reduce)");
 let DATA={meta:{sets:1},words:[]},state={q:"",lv:"all",pos:"all",tier:"all",mode:"freq",view:"globe",sel:null,locked:false,nav:[]};
-const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
+const VER=window.VER="v1206a";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
 const NBD=16,NBC=24,hk=s=>[...s].reduce((a,c)=>a+c.codePointAt(0),0)%NBD,cb=c=>c.codePointAt(0)%NBC;
 const detP={},detDone=new Set(),chP={},chDone=new Set();
 const fromArr=a=>{const w={h:a[0],p:a[1],th:a[2],lv:a[3],pos:a[4]?a[4].split(","):[],f:a[5],n:a[6]};if(a[7])w.id=a[7];return w};
 const netJ=(u,ms)=>{const ac=window.AbortController?new AbortController():null,t=setTimeout(()=>ac&&ac.abort(),ms);return fetch(u,ac?{signal:ac.signal}:{}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).finally(()=>clearTimeout(t))};
 let HFP=null;window.setHF=L=>{HFP=Promise.resolve(L)};const HF=()=>HFP||(HFP=(window.caches?caches.open("hsk-meta").then(c=>c.match("files.json")).then(r=>r?r.json():null).catch(()=>null):Promise.resolve(null)).then(L=>{if(!L)HFP=null;return L}));
-const getJ=(u,ms=20000)=>HF().then(L=>{if(!L||!L.files||!L.files[u])return null;const k=new URL(u+"?h="+L.files[u],location.href.replace(/[^/]*$/,"")).href;return caches.open("hsk-files").then(c=>c.match(k)).then(r=>r?r.json():null)}).catch(()=>null).then(j=>j||netJ(u,ms));
+let LD="";const getJ=(u,ms=20000)=>HF().then(L=>{if(!L||!L.files){LD=u+": ไม่มีรายการไฟล์ในเครื่อง";return null}if(!L.files[u]){LD=u+": ไม่อยู่ในรายการ";return null}const k=new URL(u+"?h="+L.files[u],location.href.replace(/[^/?#]*([?#].*)?$/,"")).href;return caches.open("hsk-files").then(c=>c.match(k)).then(r=>{if(!r){LD=u+": ไม่เจอในเครื่อง ("+k+")";return null}return r.json()})}).catch(e=>{LD=u+": อ่านในเครื่องไม่ได้ "+e;return null}).then(j=>j||netJ(u,ms).catch(e=>{throw new Error(LD+" · เน็ต: "+(e&&e.name==="AbortError"?"หมดเวลา":e&&e.message||e))}));
 const loadDet=w=>{if(!DATA.split)return Promise.resolve();const b=hk(K(w));return detP[b]||(detP[b]=getJ(`det-${b}.json`).then(o=>{for(const k in o){const x=WMAP[k];if(x)Object.assign(x,o[k])}detDone.add(b)}).catch(e=>{delete detP[b];throw e}))};
 const loadChars=s=>{if(!DATA.split)return Promise.resolve();return Promise.all([...new Set([...s].map(cb))].map(b=>chP[b]||(chP[b]=getJ(`chars-${b}.json`).then(o=>{Object.assign(CHARS,o);chDone.add(b)}).catch(e=>{delete chP[b];throw e}))))};
 const ensureChars=s=>loadChars(s).then(()=>{const comp=[...s].flatMap(c=>CHARS[c]?.d||[]).join("");return comp?loadChars(comp):null});
@@ -317,7 +325,7 @@ function charHtml(c,from,prev){const e=CH()[c]||{},pe=from?CH()[from]:null;
 function sheet(animate){const b=$("body"),top=state.nav[state.nav.length-1];
   if(!top){b.innerHTML=`<p class="empty">แตะที่คำในแผนภาพหรือในตารางด้านล่าง เพื่อดูรายละเอียด</p><h3>สีพินอินบอกวรรณยุกต์</h3><p>${[1,2,3,4].map(t=>`<span class="chip" style="color:var(--t${t})">เสียง ${t}</span>`).join("")}<span class="chip" style="color:var(--t0)">เสียงเบา</span></p>`;writers=[];return}
   const wait=`<p class="empty">กำลังโหลดรายละเอียด…</p>`,again=()=>{if(state.nav[state.nav.length-1]===top)sheet(false)},
-    fail=()=>{if(state.nav[state.nav.length-1]===top)b.innerHTML=`<p class="empty">โหลดรายละเอียดคำนี้ไม่ได้ เพราะเน็ตช้าหรือเชื่อมต่อไม่ได้<br>ถ้ายังดาวน์โหลดลงเครื่องไม่ครบ ลองเปิด VPN แล้วกดลองใหม่</p><p style="text-align:center"><button class="retry" data-retry="1">ลองใหม่</button></p>`};
+    fail=e=>{if(state.nav[state.nav.length-1]===top)b.innerHTML=`<p class="empty">โหลดรายละเอียดคำนี้ไม่ได้ เพราะเน็ตช้าหรือเชื่อมต่อไม่ได้<br>ถ้ายังดาวน์โหลดลงเครื่องไม่ครบ ลองเปิด VPN แล้วกดลองใหม่</p><p class="note" style="font-size:12px;word-break:break-all">รหัสตรวจสอบ (${VER}): ${esc(String(e&&e.message||e))}</p><p style="text-align:center"><button class="retry" data-retry="1">ลองใหม่</button></p>`};
   if(top.w){const w=WMAP[top.w]||DATA.words.find(x=>K(x)===top.w);if(!w){state.nav=[];return sheet()}
     if(!wordReady(w)){b.innerHTML=wait;Promise.all([loadDet(w),ensureChars(w.h)]).then(again,fail);return}
     b.innerHTML=wordHtml(w);mountWriters(w.h)}
@@ -362,7 +370,34 @@ $("sheet").addEventListener("click",e=>{const t=e.target.closest("[data-say],[da
   else if(t.dataset.quiz!==undefined)writers.forEach(w=>{try{w.quiz()}catch(e){}});
   else if(t.dataset.show!==undefined)writers.forEach(w=>{try{w.cancelQuiz();w.showCharacter()}catch(e){}})});
 $("close").addEventListener("click",()=>$("sheet").classList.remove("open"));
-let qt;$("q").addEventListener("input",e=>{clearTimeout(qt);qt=setTimeout(()=>{state.q=e.target.value;build();list();const top=shown()[0];if(top&&state.q.trim()&&top.h!==state.sel)pick(top.h)},180)});
+const isZh=s=>/[\u3400-\u9fff]/.test(s);
+function suggest(raw){const q=raw.trim().toLowerCase();if(!q)return{items:[],note:""};
+  const m=q.replace(/\s+/g,"").match(/^([a-zü:v]+)([1-5])?$/),tn=m&&m[2]?+m[2]:0,qn=m?m[1].replace(/ü|u:/g,"v"):"",qp=q.replace(/\s+/g,"");
+  const sc=[],zh=isZh(q);
+  for(const w of DATA.words){let s=99;const h=w.h;
+    if(zh){if(h===q)s=0;else if(h.startsWith(q))s=2;else if(h.includes(q))s=3;else if(q.length>1&&q.includes(h))s=1.5}
+    else{const pl=sk(w)[1],pt=sk(w)[0];
+      if(m){if(pl===qn&&(!tn||tone(w.p)===tn%5||(tn===5&&tone(w.p)===0)))s=0;else if(!tn&&pt===qp)s=0;else if(!tn&&pl.startsWith(qn))s=pl.length-qn.length<=3?2:4;}
+      if(s>4&&sk(w)[2].includes(q))s=sk(w)[2].split(/[;,，、]\s*/).some(x=>x.trim()===q)?1:5;
+      if(s>5&&w.en&&w.en.toLowerCase().includes(q))s=6}
+    if(s<99)sc.push([s,w])}
+  sc.sort((a,b)=>a[0]-b[0]||(a[1].lv-b[1].lv)||(b[1].f-a[1].f)||(a[1].h.length-b[1].h.length));
+  let note="";if(zh&&q.length>1&&!sc.some(x=>x[0]===0))note=`"${q}" ไม่ได้อยู่ในรายการ HSK เป็นคำเดียว`+(sc.some(x=>x[0]===1.5)?" · ดูทีละส่วนด้านล่าง":"");
+  return{items:sc.slice(0,40).map(x=>x[1]),total:sc.length,note}}
+const SG=$("sug");let sgI=-1,sgL=[];
+function showSug(){const r=suggest($("q").value);sgL=r.items;sgI=-1;
+  if(!$("q").value.trim()){SG.hidden=true;$("q").setAttribute("aria-expanded","false");return}
+  SG.innerHTML=`<div class="sh">${r.note?esc(r.note)+" · ":""}${r.total?`พบ ${r.total} คำ${r.total>40?" (แสดง 40 แรก)":""} · แตะเพื่อดู`:"ไม่พบคำ"}</div>`+sgL.map((w,i)=>`<button role="option" data-i="${i}"><span class="sz zh" style="color:${color(w)}">${esc(w.h)}</span><span class="sp">${pyHtml(w.p)}</span><span class="sl">HSK ${esc(LV(w.lv))}</span><span class="st">${esc(MEAN(w))}</span></button>`).join("");
+  SG.hidden=false;$("q").setAttribute("aria-expanded","true")}
+function choose(i){const w=sgL[i];if(!w)return;SG.hidden=true;$("q").blur();if(!(state.sel===K(w)&&state.locked))pick(K(w))}
+let qt;$("q").addEventListener("input",e=>{clearTimeout(qt);qt=setTimeout(()=>{state.q=e.target.value;showSug();build();list()},150)});
+$("q").addEventListener("focus",()=>{if($("q").value.trim())showSug()});
+$("q").addEventListener("keydown",e=>{if(SG.hidden)return;const bs=[...SG.querySelectorAll("button")];
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sgI=Math.max(0,Math.min(bs.length-1,sgI+(e.key==="ArrowDown"?1:-1)));bs.forEach((b,i)=>b.classList.toggle("on",i===sgI));bs[sgI]&&bs[sgI].scrollIntoView({block:"nearest"})}
+  else if(e.key==="Enter"){e.preventDefault();choose(sgI<0?0:sgI)}else if(e.key==="Escape"){SG.hidden=true}});
+SG.addEventListener("pointerdown",e=>e.preventDefault());
+SG.addEventListener("click",e=>{const b=e.target.closest("button[data-i]");if(b)choose(+b.dataset.i)});
+document.addEventListener("pointerdown",e=>{if(!e.target.closest(".qwrap"))SG.hidden=true});
 $("lv").addEventListener("change",e=>{state.lv=e.target.value;build();list()});
 $("pos").addEventListener("change",e=>{state.pos=e.target.value;build();list()});
 const seg=(id,key,attr)=>$(id).addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;for(const x of $(id).children)x.setAttribute("aria-pressed",x===b);state[key]=b.dataset[attr];render()});
@@ -391,7 +426,7 @@ $("hint").textContent="กำลังโหลดคำศัพท์…";
 <script>
 try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:"||location.hostname==="localhost")&&window.top===window&&!/claude/.test(location.hostname)){
   const sw=navigator.serviceWorker,off=document.getElementById("off"),had=!!sw.controller,C="hsk-files";
-  let busy=false,again=false,last=Date.now();
+  let busy=false,again=false,last=Date.now();const V2=" · "+(window.VER||"");
   const MIR=(()=>{const hn=location.hostname;if(!hn.endsWith(".github.io"))return[];const u=hn.split(".")[0],r=location.pathname.split("/").filter(Boolean)[0];if(!r||r.includes("."))return[];return["cdn","fastly","gcore"].map(x=>`https://${x}.jsdelivr.net/gh/${u}/${r}@main/`)})();
   const tget=(u,ms)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);return fetch(u,{cache:"no-store",signal:ac.signal}).then(r=>{if(!r.ok)throw 0;return r}).finally(()=>clearTimeout(t))};
   const anyGet=async(p,q)=>{const us=[p+q,...MIR.map(m=>m+p+q)];for(const u of us){try{return await tget(u,u===us[0]?20000:30000)}catch(_){}}throw 0};
@@ -406,7 +441,7 @@ try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:
       const c=await caches.open(C),have=new Set((await c.keys()).map(r=>r.url));
       const q=all.filter(p=>!have.has(abs(p)));let done=total-q.length,failed=0,cur="";
       const show=()=>{const pc=Math.round(done/total*100);
-        if(done>=total)off.textContent="✓ ใช้งานแบบไม่มีเน็ตได้แล้ว";
+        if(done>=total)off.textContent="✓ ใช้งานแบบไม่มีเน็ตได้แล้ว"+V2;
         else if(!act&&failed)off.innerHTML=`ลงเครื่องแล้ว ${done}/${total} ไฟล์ (${pc}%) · บางไฟล์โหลดไม่ได้ <button id="offr">แตะเพื่อโหลดต่อ</button>`;
         else off.textContent=`กำลังดาวน์โหลดลงเครื่อง ${done}/${total} ไฟล์ (${pc}%) · ${cur} · เปิดแอปค้างไว้จนครบ`};
       show();

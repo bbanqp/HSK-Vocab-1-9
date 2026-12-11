@@ -24,7 +24,7 @@ const btn=document.createElement("button");btn.type="button";btn.className="hwbt
 btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c3-1 5-3 6-5M15.5 4.5l4 4L10 18l-5 1 1-5z"/></svg><span>เขียน</span>';
 wrap.after(btn);
 const pad=document.createElement("div");pad.className="hwpad";pad.hidden=true;pad.innerHTML=`<div class="hwhead"><b>เขียนตัวจีน 1 ตัว</b><span>เขียนตามลำดับขีดจะแม่นที่สุด</span><button type="button" class="hwx" aria-label="ปิด">✕</button></div>
-<div class="hwbody"><canvas class="hwc" aria-label="พื้นที่เขียนตัวจีน"></canvas><div class="hwside"><div class="hwcand" aria-live="polite"><span class="hwtip">เริ่มเขียนในช่อง</span></div>
+<div class="hwbody"><canvas class="hwcv" aria-label="พื้นที่เขียนตัวจีน"></canvas><div class="hwside"><div class="hwcand" aria-live="polite"><span class="hwtip">เริ่มเขียนในช่อง</span></div>
 <div class="hwbtns"><button type="button" class="pbtn ghost" data-a="undo">↶ ลบขีดล่าสุด</button><button type="button" class="pbtn ghost" data-a="clear">ล้าง</button><button type="button" class="pbtn ghost" data-a="del">⌫ ลบตัวในช่องค้นหา</button></div></div></div>`;
 wrap.parentElement.insertBefore(pad,btn.nextSibling);
 const cv=pad.querySelector("canvas"),cx=cv.getContext("2d"),cand=pad.querySelector(".hwcand");
@@ -43,7 +43,7 @@ cv.style.touchAction="none";
 function update(){if(!strokes.length){cand.innerHTML='<span class="hwtip">เริ่มเขียนในช่อง</span>';return}
   if(!T){cand.innerHTML='<span class="hwtip">กำลังโหลดข้อมูลลายมือ…</span>';load().then(update,()=>{cand.innerHTML='<span class="hwtip">โหลดข้อมูลลายมือไม่ได้ ลองต่อเน็ตแล้วเปิดใหม่</span>'});return}
   const r=recog(strokes);cand.innerHTML=r.length?r.map(c=>`<button type="button" class="hwk zh" data-c="${c}">${c}</button>`).join(""):'<span class="hwtip">ยังหาไม่เจอ ลองเขียนต่อ</span>'}
-cand.addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(!b)return;q.value+=b.dataset.c;q.dispatchEvent(new Event("input",{bubbles:true}));strokes=[];draw();update()});
+cand.addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(!b)return;q.value+=b.dataset.c;q.dispatchEvent(new Event("input",{bubbles:true}));try{q.scrollIntoView({block:"start",behavior:"smooth"})}catch(_){}strokes=[];draw();update()});
 pad.addEventListener("click",e=>{const a=e.target.closest("[data-a]")?.dataset.a;if(!a)return;if(a==="undo")strokes.pop();if(a==="clear")strokes=[];
   if(a==="del"){q.value=[...q.value].slice(0,-1).join("");q.dispatchEvent(new Event("input",{bubbles:true}))}draw();update()});
 const open=v=>{pad.hidden=!v;btn.setAttribute("aria-expanded",v);btn.classList.toggle("on",v);if(v){size();load().catch(()=>{});update()}};

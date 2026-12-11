@@ -30,75 +30,128 @@ const detAll=ws=>Promise.all([...new Map(ws.map(w=>[A().K(w),w])).values()].map(
 /* ---------- spaced repetition ---------- */
 const INT=[0,10*60e3,DAY,3*DAY,7*DAY,16*DAY,35*DAY,80*DAY];
 const known=k=>(SRS[k]?.b||0)>=3;
-function grade(k,q){const s=SRS[k]||{b:0,r:0,w:0,n:Date.now()};const isNew=!SRS[k];
-  if(q===0){s.b=1;s.w++}else{s.b=Math.max(1,Math.min(7,(s.b||0)+(q===1?0:q===2?1:2)));s.r++}
-  s.d=Date.now()+INT[s.b]*(q===1?.6:1);s.l=Date.now();SRS[k]=s;log(isNew?"n":"r");save()}
-const ivl=(k,q)=>{const b=SRS[k]?.b||0;const nb=q===0?1:Math.max(1,Math.min(7,b+(q===1?0:q===2?1:2)));const ms=INT[nb]*(q===1?.6:1);return ms<36e5?`${Math.round(ms/6e4)} นาที`:ms<DAY*1.5?`${Math.round(ms/36e5)||1} ชม.`:`${Math.round(ms/DAY)} วัน`};
+const nextB=(b,q)=>q===0?1:q===1?Math.max(2,Math.min(7,b||0)):q===2?Math.max(2,Math.min(7,(b||0)+1)):Math.max(3,Math.min(7,(b||0)+2));
+const ivlMs=(b,q)=>q===0?INT[1]:INT[nextB(b,q)]*(q===1?.5:1);
+/* src "flash" = studied in flashcards (counts toward today's new/review); other sources only schedule the word */
+function grade(k,q,src="flash"){const isNew=!SRS[k];const s=SRS[k]||{b:0,r:0,w:0,n:Date.now()};const ms=ivlMs(s.b,q);
+  s.b=nextB(s.b,q);if(q===0)s.w++;else s.r++;s.d=Date.now()+ms;s.l=Date.now();SRS[k]=s;if(src==="flash")log(isNew?"n":"r");else save()}
+const fmtMs=ms=>ms<36e5?`${Math.round(ms/6e4)} นาที`:ms<DAY*1.5?`${Math.round(ms/36e5)||1} ชม.`:`${Math.round(ms/DAY)} วัน`;
+const ivl=(k,q)=>fmtMs(ivlMs(SRS[k]?.b||0,q));
 const dueList=()=>{const now=Date.now();return Object.entries(SRS).filter(([k,s])=>s.d<=now&&A().WMAP[k]).sort((a,b)=>a[1].d-b[1].d).map(([k])=>A().WMAP[k])};
-const prio=(a,b)=>(b.f||0)-(a.f||0)||a.lv-b.lv||(b.n||0)-(a.n||0);
-const newList=(lv,limit)=>{const src=lv==="plan"&&PLAN?upto(PLAN.lv):lv==="plan"?upto(4):pool(lv);return src.filter(w=>!SRS[K(w)]).sort(prio).slice(0,limit)};
+const prio=(a,b)=>(b.f||0)-(a.f||0)||b.lv-a.lv||(b.n||0)-(a.n||0);
+const KL=()=>+(PLAN&&PLAN.known)||0;
+const newList=(lv,limit)=>{const src=lv==="plan"?upto(PLAN?PLAN.lv:4).filter(w=>w.lv>KL()):pool(lv);return src.filter(w=>!SRS[K(w)]).sort(prio).slice(0,limit)};
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const addDays=(s,n)=>{const d=new Date(s+"T00:00:00");d.setDate(d.getDate()+n);return ymd(d)};
 
 /* ---------- plan ---------- */
 function planInfo(){if(!PLAN||!PLAN.date)return null;const ex=new Date(PLAN.date+"T00:00:00"),t0=new Date(today()+"T00:00:00");
-  const days=Math.round((ex-t0)/DAY);const ws=upto(PLAN.lv);const kn=ws.filter(w=>known(K(w))).length,lr=ws.filter(w=>SRS[K(w)]&&!known(K(w))).length,nw=ws.length-kn-lr;
+  const days=Math.round((ex-t0)/DAY);const all=upto(PLAN.lv),ws=all.filter(w=>w.lv>KL());
+  const kn=ws.filter(w=>known(K(w))).length,lr=ws.filter(w=>SRS[K(w)]&&!known(K(w))).length,nw=ws.length-kn-lr;
   const reserve=days>10?Math.min(7,Math.ceil(days*.15)):Math.min(2,Math.max(0,days-1));const learn=Math.max(1,days-reserve);
   const M=PLAN.hours*60,cap=Math.max(5,Math.floor(M*.5/1.8)),need=Math.ceil((nw+lr*.3)/learn);
-  const perDay=Math.min(need,cap);const recH=Math.ceil(need*1.8/.5/60*2)/2;
-  const quiz=Math.max(1,Math.round(M*.2/8)),tones=Math.max(1,Math.round(M*.1/5));
-  const mocks=[.35,.7].map(f=>Math.max(0,Math.round(learn*f))).concat([Math.max(0,days-3)]).map(o=>{const d=new Date(t0.getTime()+o*DAY);return d.toISOString().slice(0,10)});
-  return{days,total:ws.length,kn,lr,nw,perDay,need,cap,recH,quiz,tones,learn,reserve,mocks,short:need>cap}}
+  const perDay=Math.max(0,Math.min(need,cap));const reach=Math.min(nw,perDay*learn);
+  const st=PLAN.start&&PLAN.start<=today()?PLAN.start:today();const span=Math.round((ex-new Date(st+"T00:00:00"))/DAY);
+  const resS=span>10?Math.min(7,Math.ceil(span*.15)):Math.min(2,Math.max(0,span-1)),learnS=Math.max(1,span-resS);
+  const mocks=[.35,.7].map(f=>Math.max(0,Math.round(learnS*f))).concat([Math.max(0,span-3)]).map(o=>addDays(st,o));
+  return{days,span,total:ws.length,all:all.length,kl:KL(),kn,lr,nw,perDay,need,cap,reach,learn,reserve,resS,learnS,mocks,start:st,short:need>cap}}
 function countdown(){const el=$("cd");const p=planInfo();if(!p){el.textContent="ตั้งวันสอบ";return}
   el.innerHTML=p.days>0?`HSK ${esc(LVN(PLAN.lv))} · อีก <b>${p.days}</b> วัน`:p.days===0?"<b>วันนี้วันสอบ</b> สู้ ๆ":"ตั้งวันสอบใหม่"}
 $("cd").addEventListener("click",()=>{location.hash="#plan"});
 
 /* ---------- router ---------- */
-const PAGES=["vocab","practice","plan","me"];
+const PAGES=["vocab","practice","plan","me"];let SKIPHOME=false;
 function route(){let p=(location.hash||"#vocab").slice(1);if(!PAGES.includes(p))p="vocab";
   for(const x of PAGES){$("pg-"+x).classList.toggle("on",x===p)}
   for(const a of document.querySelectorAll("#tabs a"))a.toggleAttribute("aria-current",a.dataset.p===p),a.dataset.p===p&&a.setAttribute("aria-current","page");
-  if(p==="practice")practiceHome();if(p==="plan")renderPlan();if(p==="me")renderMe();
-  if(p!=="vocab")$("sheet")?.classList.remove("open");window.scrollTo(0,0)}
+  if(p==="practice"){if(SKIPHOME)SKIPHOME=false;else practiceHome()}if(p==="plan")renderPlan();if(p==="me")renderMe();
+  if(p!=="vocab")$("sheet")?.classList.remove("open");else todayPill();window.scrollTo(0,0)}
 addEventListener("hashchange",route);
 
 /* ---------- shared UI ---------- */
 const lvOptions=(sel,withSaved,withPlan)=>`${withPlan?`<option value="plan"${sel==="plan"?" selected":""}>ตามแผนเรียน</option>`:""}${[1,2,3,4,5,6,7].map(l=>`<option value="${l}"${String(sel)===String(l)?" selected":""}>HSK ${LVN(l)}</option>`).join("")}${withSaved?`<option value="saved"${sel==="saved"?" selected":""}>คำที่บันทึกไว้ (${SAVED.size})</option>`:""}`;
 const pyH=p=>A().pyHtml(p);
-const sayBtn=(t,label="ฟัง")=>`<button class="pbtn ghost" data-say="${esc(t)}" aria-label="${label}">🔊 ${label}</button>`;
+const sayBtn=(t,label="ฟัง")=>`<button class="pbtn ghost" data-say="${esc(t)}" aria-label="${label||"ฟังเสียง"}">🔊 ${label}</button>`;
 document.addEventListener("click",e=>{const s=e.target.closest("[data-say]");if(s&&!s.closest("#sheet")){A().say(s.dataset.say)}
   const st=e.target.closest("[data-star]");if(st){const k=st.dataset.star;SAVED.has(k)?SAVED.delete(k):SAVED.add(k);save();st.classList.toggle("on",SAVED.has(k));st.setAttribute("aria-pressed",SAVED.has(k))}
   const o=e.target.closest("[data-open]");if(o){A().open(o.dataset.open)}});
 
 /* ---------- practice hub ---------- */
 const PR=()=>$("pg-practice");
-function practiceHome(){const due=dueList().length;const lv=PLAN?.lv||4;
-  PR().innerHTML=`<div class="band wrap"><h1 class="ph">ฝึก</h1><p class="sub">เลือกแบบฝึก ทุกครั้งที่ตอบ แอปจะจำว่าคำไหนจำได้หรือยัง แล้วเอาคำที่ลืมกลับมาให้ทบทวน</p>
+function practiceHome(){if(!W().length){PR().innerHTML=`<div class="band wrap"><h1 class="ph">ฝึก</h1><div class="card center"><p>กำลังโหลดคำศัพท์…</p></div></div>`;return}const due=dueList().length;const lv=PLAN?.lv||4;
+  const g=LOG[today()]||{},goalNew=PLAN?(planInfo()?.perDay||15):15,doneNew=g.n||0,doneRev=g.r||0,leftNew=Math.max(0,goalNew-doneNew);
+  const tot=doneNew+doneRev+due+leftNew,pct=tot?Math.round((doneNew+doneRev)/tot*100):100,todo=due+leftNew;
+  PR().innerHTML=`<div class="band wrap"><h1 class="ph">ฝึก</h1>
+  <div class="card today"><div class="row" style="margin:0;justify-content:space-between"><b style="font-size:18px">วันนี้</b><span class="sub">${streakDays()?`🔥 เรียนต่อเนื่อง ${streakDays()} วัน`:"เริ่มวันแรกได้เลย"}</span></div>
+   <div class="tnums"><div><b>${due}</b><span>ถึงรอบทบทวน</span></div><div><b>${leftNew}</b><span>คำใหม่ที่เหลือ</span></div><div><b>${doneNew+doneRev}</b><span>ทำแล้ววันนี้</span></div></div>
+   <div class="tbar" aria-label="ความคืบหน้าวันนี้ ${pct}%"><b style="width:${pct}%"></b></div>
+   <button class="pbtn" data-go="flash">${todo?`เริ่มเรียนวันนี้ · ${todo} ใบ`:"วันนี้ครบแล้ว ทบทวนเพิ่มได้"}</button></div>
   <div class="cards">
    <button class="card act" data-go="flash"><span class="ic">卡</span><b>แฟลชการ์ด</b><span>ทบทวนตามรอบ · ถึงเวลาทบทวน <b class="num">${due}</b> คำ</span></button>
    <button class="card act" data-go="quiz"><span class="ic">听</span><b>ทดสอบฟัง / ความหมาย</b><span>10 ข้อ ฟังแล้วเลือกคำ หรือเลือกความหมาย</span></button>
    <button class="card act" data-go="tone"><span class="ic">调</span><b>ฝึกวรรณยุกต์</b><span>ฟังเสียงแล้วเลือกเสียงที่ 1–4 ของแต่ละพยางค์</span></button>
+   <button class="card act" data-go="write"><span class="ic">写</span><b>เขียนจากความจำ</b><span>ดูความหมาย แล้วเขียนตัวจีนเองทีละขีด</span></button>
    <button class="card act" data-go="mock"><span class="ic">考</span><b>ข้อสอบจำลอง</b><span>ฟัง · อ่าน · เขียน ระดับละ 3 ชุด</span></button>
   </div>
   <div class="card soft" style="margin-top:14px"><b>ตั้งค่าแบบฝึก</b><div class="row"><label>ระดับคำ <select id="prLv">${lvOptions(PLAN?"plan":lv,true,!!PLAN)}</select></label></div></div></div>`;
-  PR().querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{const v=$("prLv").value;({flash:flashStart,quiz:quizSetup,tone:toneStart,mock:mockHome})[b.dataset.go](v)})}
-const runShell=(title,body)=>{PR().innerHTML=`<div class="band wrap run"><div class="runbar"><button class="pbtn ghost" id="back">← กลับ</button><b>${esc(title)}</b><span id="prog"></span></div><div id="stage">${body||""}</div></div>`;$("back").onclick=()=>practiceHome();window.scrollTo(0,0)};
+  PR().querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{unlockTTS();const v=$("prLv").value;FROMPLAN=false;({flash:flashStart,quiz:quizSetup,tone:toneStart,write:writeStart,mock:mockHome})[b.dataset.go](v)})}
+const runShell=(title,body)=>{PR().innerHTML=`<div class="band wrap run"><div class="runbar"><button class="pbtn ghost" id="back">← กลับ</button><b>${esc(title)}</b><span id="prog"></span></div><div id="stage">${body||""}</div></div>`;$("back").onclick=()=>{stopTTS();if(MT&&MT.real&&!MT.done)realSave();if(FROMPLAN){FROMPLAN=false;location.hash="#plan";renderPlan()}else practiceHome()};window.scrollTo(0,0)};
 
 /* ---------- flashcards ---------- */
-let FQ=[],FI=0;
-async function flashStart(lv){const due=dueList();const nlim=PLAN?(planInfo()?.perDay||15):15;const doneNew=LOG[today()]?.n||0;
-  const nw=newList(lv,Math.max(0,nlim-doneNew));const fromLv=lv==="plan"?due:due.filter(w=>lv==="saved"?SAVED.has(K(w)):lv===String(w.lv)||lv==="all");
-  FQ=[...fromLv.slice(0,80),...nw];FI=0;runShell("แฟลชการ์ด");
-  if(!FQ.length){$("stage").innerHTML=`<div class="card center"><p class="big2">🎉</p><p>วันนี้ไม่มีคำให้ทบทวนแล้ว</p><p class="sub">คำใหม่ครบตามแผนของวันนี้แล้ว เลือกระดับอื่นหรือไปทำแบบทดสอบต่อได้</p></div>`;return}
-  await detAll(FQ);flashShow()}
-function flashShow(){if(FI>=FQ.length){$("stage").innerHTML=`<div class="card center"><p class="big2">✓</p><p>ครบ ${FQ.length} คำแล้ว</p><button class="pbtn" id="again">ทำต่อ</button></div>`;$("again").onclick=()=>flashStart($("prLv")?.value||"plan");$("prog").textContent="";return}
-  const w=FQ[FI],k=K(w),isNew=!SRS[k];$("prog").textContent=`${FI+1} / ${FQ.length}`;const ex=w.ex?.[0];
-  $("stage").innerHTML=`<div class="flash card" id="fc"><div class="tagrow"><span class="tag">HSK ${esc(LVN(w.lv))}</span>${isNew?`<span class="tag new">คำใหม่</span>`:""}<button class="star${SAVED.has(k)?" on":""}" data-star="${esc(k)}" aria-label="บันทึก">★</button></div>
-   <div class="fz zh">${esc(w.h)}</div><div id="ans" hidden><div class="py big">${pyH(w.p)}</div><div class="th">${esc(w.th)}</div>
-   ${ex?`<div class="ex"><div class="zh">${esc(ex[0])}</div><p class="p2">${esc(ex[1])}</p><p>${esc(ex[2]||"")}</p></div>`:""}
-   <div class="row center">${sayBtn(w.h,"ฟังคำ")}${ex?sayBtn(ex[0],"ฟังประโยค"):""}<button class="pbtn ghost" data-open="${esc(k)}">ดูรายละเอียด</button></div></div>
-   <button class="pbtn wide" id="show">แสดงคำตอบ</button>
-   <div class="grades" id="gr" hidden>${[["ลืม",0,"bad"],["ยาก",1,""],["จำได้",2,"ok"],["ง่าย",3,"ok"]].map(([l,q,c])=>`<button class="pbtn ${c}" data-q="${q}">${l}<small>${ivl(k,q)}</small></button>`).join("")}</div></div>`;
-  $("show").onclick=()=>{$("ans").hidden=false;$("show").hidden=true;$("gr").hidden=false;A().say(w.h)};
-  $("gr").onclick=e=>{const b=e.target.closest("[data-q]");if(!b)return;grade(k,+b.dataset.q);if(+b.dataset.q===0)FQ.push(w);FI++;flashShow()}}
+let FQ=[],FI=0,FLV="plan",UNDO=null,FROMPLAN=false;
+function unlockTTS(){try{if(window.speechSynthesis&&!unlockTTS.done){const u=new SpeechSynthesisUtterance(" ");u.volume=0;u.lang="zh-CN";speechSynthesis.speak(u);unlockTTS.done=1}}catch(e){}}
+const stopTTS=()=>{try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}};
+document.addEventListener("pointerdown",unlockTTS,{once:true,capture:true});
+const needData=()=>{if(W().length)return false;runShell("กำลังโหลด",`<div class="card center"><p>กำลังโหลดคำศัพท์… รอสักครู่แล้วกดอีกครั้ง</p></div>`);return true};
+const backPlanBtn=()=>FROMPLAN?`<button class="pbtn ghost" id="toPlan">← กลับไปเส้นทางวันนี้</button>`:"";
+const bindBack=()=>{const b=$("toPlan");if(b)b.onclick=()=>{FROMPLAN=false;location.hash="#plan";renderPlan()}};
+function flashStart(lv,opt={}){if(needData())return;FLV=lv;unlockTTS();const due=dueList();
+  const fromLv=lv==="plan"?due:due.filter(w=>lv==="saved"?SAVED.has(K(w)):lv===String(w.lv)||lv==="all");
+  let nw=[];
+  if(lv==="saved")nw=shuffle(pool("saved").filter(w=>!fromLv.includes(w))).slice(0,50);
+  else{const nlim=opt.more||(PLAN?(planInfo()?.perDay||15):15);const need=opt.more?opt.more:Math.max(0,nlim-(LOG[today()]?.n||0));nw=shuffle(newList(lv,need*4)).slice(0,need)}
+  if(opt.ahead)nw=shuffle(Object.entries(SRS).filter(([k,s])=>s.d>Date.now()&&A().WMAP[k]&&(lv==="plan"||lv==="all"||String(A().WMAP[k].lv)===lv)).sort((a,b)=>a[1].d-b[1].d).slice(0,20).map(([k])=>A().WMAP[k]));
+  const extra=(opt.extra||[]).filter(Boolean);
+  const rv=shuffle(fromLv.slice(0,80).filter(w=>!extra.includes(w)));FQ=[...extra];let i=0,j=0;while(i<rv.length||j<nw.length){if(i<rv.length)FQ.push(rv[i++]);if(i<rv.length)FQ.push(rv[i++]);if(j<nw.length)FQ.push(nw[j++])}
+  FI=0;UNDO=null;runShell("แฟลชการ์ด");
+  if(!FQ.length){$("stage").innerHTML=`<div class="card center"><p class="big2">🎉</p><p><b>ทบทวนครบตามรอบแล้ว</b> และคำใหม่ครบตามเป้าวันนี้</p><p class="sub">อยากเรียนต่อ เลือกได้เลย</p>
+     <div class="row center"><button class="pbtn" id="more10">เรียนคำใหม่เพิ่ม 10 คำ</button><button class="pbtn ghost" id="ahead">ทบทวนล่วงหน้า</button>${backPlanBtn()}</div></div>`;
+    $("more10").onclick=()=>flashStart(lv==="saved"?"plan":lv,{more:10});$("ahead").onclick=()=>flashStart(lv,{ahead:1});bindBack();return}
+  flashShow();detAll(FQ).then(()=>{const ex=$("fex");if(ex&&!ex.dataset.done&&!$("ans").hidden)flashFillEx()})}
+const GL=[["จำไม่ได้",0,"bad"],["พอจำได้",1,"ghost"],["จำได้",2,"ok"],["ง่าย",3,"ok"]];
+function flashFillEx(){const w=FQ[FI];const ex=w&&w.ex?.find(e=>e[2])||w&&w.ex?.[0];const el=$("fex");if(!el||!ex)return;el.dataset.done=1;el.innerHTML=`<div class="ex"><div class="zh">${esc(ex[0])}</div><p class="p2">${esc(ex[1])}</p><p>${esc(ex[2]||"")}</p></div>`;const sb=$("fsay2");if(sb){sb.hidden=false;sb.dataset.say=ex[0]}}
+let FKEY=null;
+function flashShow(){if(FI>=FQ.length){$("stage").innerHTML=`<div class="card center"><p class="big2">✓</p><p>ครบ ${FQ.length} ใบแล้ว</p><div class="row center"><button class="pbtn" id="again">ทำต่อ (สลับคำใหม่)</button>${UNDO?`<button class="pbtn ghost" id="undo">↶ ย้อนใบล่าสุด</button>`:""}${backPlanBtn()}</div></div>`;$("again").onclick=()=>flashStart(FLV);$("undo")&&($("undo").onclick=flashUndo);bindBack();$("prog").textContent="";FKEY=null;return}
+  const w=FQ[FI],k=K(w),isNew=!SRS[k];$("prog").textContent=`${FI+1} / ${FQ.length}`;
+  $("stage").innerHTML=`<div class="flash card" id="fc" tabindex="0" aria-label="บัตรคำ แตะเพื่อดูคำตอบ"><div class="tagrow"><span class="tag">HSK ${esc(LVN(w.lv))}</span>${isNew?`<span class="tag new">คำใหม่</span>`:""}<button class="say fsay" data-say="${esc(w.h)}" aria-label="ฟังอีกครั้ง">🔊</button><button class="star${SAVED.has(k)?" on":""}" data-star="${esc(k)}" aria-label="บันทึก">★</button></div>
+   <div class="fz zh">${esc(w.h)}</div>
+   <div id="ans" hidden><div class="py big">${pyH(w.p)}</div><div class="th">${esc(w.th)}</div><div id="fex"></div>
+   <div class="row center"><button class="pbtn ghost sm" id="fsay2" hidden data-say="">🔊 ฟังประโยค</button><button class="pbtn ghost sm" data-open="${esc(k)}">ดูรายละเอียด</button></div></div>
+   <div class="swl l">จำไม่ได้</div><div class="swl r">จำได้</div></div>
+   <p class="swhint" id="swh">แตะการ์ดเพื่อดูคำตอบ</p>
+   <div class="gbar"><button class="pbtn wide" id="show">แสดงคำตอบ</button>
+   <div class="grades" id="gr" hidden>${GL.map(([l,q,c])=>`<button class="pbtn ${c}" data-q="${q}">${l}<small>${ivl(k,q)}</small></button>`).join("")}</div></div>
+   ${UNDO?`<button class="pbtn ghost sm undo" id="undo">↶ ย้อนใบที่แล้ว</button>`:""}`;
+  A().say(w.h);
+  const fc=$("fc");let open=false;
+  const reveal=()=>{if(open)return;open=true;$("ans").hidden=false;$("show").hidden=true;$("gr").hidden=false;$("swh").textContent="ปัดซ้าย = จำไม่ได้ · ปัดขวา = จำได้ · หรือกดปุ่มด้านล่าง";flashFillEx()};
+  const go=q=>{FKEY=null;const prev=SRS[k]?{...SRS[k]}:null;const lg=JSON.parse(JSON.stringify(LOG[today()]||{}));UNDO={k,prev,lg,FI,len:FQ.length};grade(k,q);if(q===0)FQ.push(w);FI++;flashShow()};
+  $("show").onclick=reveal;$("gr").onclick=e=>{const b=e.target.closest("[data-q]");if(b)go(+b.dataset.q)};$("undo")&&($("undo").onclick=flashUndo);
+  FKEY=e=>{if(e.target.closest("input,textarea,select"))return;if((e.key===" "||e.key==="Enter")&&e.target.closest("button"))return;if(e.key===" "||e.key==="Enter"){e.preventDefault();reveal()}else if(open&&/^[1-4]$/.test(e.key))go(+e.key-1);else if(open&&e.key==="ArrowLeft")go(0);else if(open&&e.key==="ArrowRight")go(2)};
+  let sx=0,sy=0,dx=0,dy=0,drag=false,moved=false,horiz=false;
+  fc.addEventListener("pointerdown",e=>{if(e.target.closest("button"))return;drag=true;moved=false;horiz=false;sx=e.clientX;sy=e.clientY;dx=dy=0;fc.style.transition="none"});
+  fc.addEventListener("pointermove",e=>{if(!drag)return;dx=e.clientX-sx;dy=e.clientY-sy;if(Math.hypot(dx,dy)>8)moved=true;if(!horiz&&Math.abs(dx)>14&&Math.abs(dx)>Math.abs(dy)*1.3){horiz=true;try{fc.setPointerCapture(e.pointerId)}catch(_){}}
+    if(!open||!horiz)return;fc.style.transform=`translateX(${dx}px) rotate(${dx/18}deg)`;fc.querySelector(".swl.l").style.opacity=Math.max(0,Math.min(1,-dx/100));fc.querySelector(".swl.r").style.opacity=Math.max(0,Math.min(1,dx/100))});
+  const end=()=>{if(!drag)return;drag=false;fc.style.transition="transform .25s ease";
+    if(!moved){reveal();return}
+    if(!horiz){return}
+    if(!open){fc.style.transform="";$("swh").textContent="แตะการ์ดเพื่อดูคำตอบก่อน แล้วค่อยปัด";return}
+    const q=dx<-90?0:dx>90?2:null;
+    if(q===null){fc.style.transform="";fc.querySelectorAll(".swl").forEach(x=>x.style.opacity=0);return}
+    fc.style.transform=`translateX(${q===0?"-":""}120vw) rotate(${q===0?-20:20}deg)`;setTimeout(()=>go(q),180)};
+  fc.addEventListener("pointerup",end);fc.addEventListener("pointercancel",()=>{drag=false;fc.style.transform="";fc.querySelectorAll(".swl").forEach(x=>x.style.opacity=0)})}
+document.addEventListener("keydown",e=>{if(FKEY&&$("fc"))FKEY(e)});
+function flashUndo(){if(!UNDO)return;const u=UNDO;if(u.prev)SRS[u.k]=u.prev;else delete SRS[u.k];LOG[today()]=u.lg;FQ.length=u.len;FI=u.FI;UNDO=null;save();flashShow()}
 
 /* ---------- quiz ---------- */
 function quizSetup(lv){runShell("ทดสอบฟัง / ความหมาย",`<div class="card"><p>เลือกแบบทดสอบ (10 ข้อ)</p><div class="opts col">
@@ -106,11 +159,12 @@ function quizSetup(lv){runShell("ทดสอบฟัง / ความหม�
  <button class="pbtn" data-m="reverse">ก ดูความหมาย แล้วเลือกคำจีน</button><button class="pbtn" data-m="mix">✦ ผสมทุกแบบ</button></div>
  <p class="sub">ข้อที่ตอบผิดจะถูกเพิ่มเข้าแฟลชการ์ดให้ทบทวนอัตโนมัติ</p></div>`);
  $("stage").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>quizRun(lv,b.dataset.m))}
-function distract(w,src,n,r=Math.random,key="th"){const p=(w.pos||[])[0];let c=src.filter(x=>x!==w&&x.h!==w.h&&first(x[key])!==first(w[key]));const same=c.filter(x=>(x.pos||[])[0]===p);if(same.length>=n*3)c=same;return shuffle(c,r).slice(0,n)}
-function buildQ(w,src,m,r=Math.random){const type=m==="mix"?pick(["listen","meaning","reverse"],r):m;const ds=distract(w,src,3,r);
+const toneless=p=>String(p||"").normalize("NFD").replace(/[\u0300-\u036f\s]/g,"").toLowerCase();
+function distract(w,src,n,r=Math.random,key="th",listen=false){const p=(w.pos||[])[0];let c=src.filter(x=>x!==w&&x.h!==w.h&&first(x[key])!==first(w[key]));if(listen){const tp=toneless(w.p);c=c.filter(x=>toneless(x.p)!==tp);const sl=c.filter(x=>x.h.length===w.h.length);if(sl.length>=n*3)c=sl}const same=c.filter(x=>(x.pos||[])[0]===p);if(same.length>=n*3)c=same;return shuffle(c,r).slice(0,n)}
+function buildQ(w,src,m,r=Math.random){const type=m==="mix"?pick(["listen","meaning","reverse"],r):m;const ds=distract(w,src,3,r,"th",type==="listen");
   const opts=shuffle([w,...ds],r);return{type,w,opts,ans:opts.indexOf(w)}}
 let QZ=null;
-function quizRun(lv,m){let src=lv==="plan"?(PLAN?upto(PLAN.lv):upto(4)):pool(lv);if(src.length<8)src=upto(4);
+function quizRun(lv,m){if(needData())return;let src=lv==="plan"?(PLAN?upto(PLAN.lv):upto(4)):pool(lv);if(src.length<8)src=upto(4);
   const weighted=shuffle(src.slice().sort(prio).slice(0,Math.max(40,Math.ceil(src.length*.6))));
   const qs=weighted.slice(0,10).map(w=>buildQ(w,src,m));QZ={qs,i:0,ok:0,wrong:[],lv,m};quizShow()}
 function qHtml(q,i,n){const w=q.w;const prompt=q.type==="listen"?`<div class="qp"><button class="pbtn big" data-say="${esc(w.h)}">🔊 ฟังอีกครั้ง</button></div>`:q.type==="meaning"?`<div class="qp"><div class="fz zh sm">${esc(w.h)}</div></div>`:`<div class="qp"><div class="th big">${esc(first(w.th))}</div></div>`;
@@ -124,22 +178,22 @@ function answerFb(q,j){const ok=j===q.ans,w=q.w;
 function quizShow(){const z=QZ;if(z.i>=z.qs.length){log("qc",0);$("prog").textContent="";
    $("stage").innerHTML=`<div class="card center"><p class="big2">${z.ok}/${z.qs.length}</p><p>${z.ok>=8?"เยี่ยมมาก":z.ok>=6?"ดีแล้ว ฝึกต่ออีกนิด":"ทบทวนคำเหล่านี้ในแฟลชการ์ดนะ"}</p>
    ${z.wrong.length?`<div class="wl">${z.wrong.map(w=>`<button class="chipw" data-open="${esc(K(w))}"><span class="zh">${esc(w.h)}</span> ${esc(first(w.th))}</button>`).join("")}</div>`:""}
-   <div class="row center"><button class="pbtn" id="again">ทำอีกรอบ</button><button class="pbtn ghost" id="toF">ไปแฟลชการ์ด</button></div></div>`;
-   $("again").onclick=()=>quizRun(z.lv,z.m);$("toF").onclick=()=>flashStart(z.lv);return}
+   <div class="row center"><button class="pbtn" id="again">ทำอีกรอบ</button><button class="pbtn ghost" id="toF">ทบทวนคำที่ผิดด้วยแฟลชการ์ด</button>${backPlanBtn()}</div></div>`;
+   $("again").onclick=()=>quizRun(z.lv,z.m);$("toF").onclick=()=>flashStart(z.lv,{extra:z.wrong});bindBack();return}
   const q=z.qs[z.i];$("prog").textContent=`${z.i+1} / ${z.qs.length} · ถูก ${z.ok}`;$("stage").innerHTML=qHtml(q,z.i,z.qs.length);
   if(q.type==="listen")setTimeout(()=>A().say(q.w.h),250);
-  $("stage").querySelector(".opts").onclick=e=>{const b=e.target.closest(".opt");if(!b||b.disabled)return;const ok=answerFb(q,+b.dataset.j);log("q");if(ok){z.ok++;log("qc")}else{z.wrong.push(q.w);grade(K(q.w),0)}
+  $("stage").querySelector(".opts").onclick=e=>{const b=e.target.closest(".opt");if(!b||b.disabled)return;const ok=answerFb(q,+b.dataset.j);log("q");if(ok){z.ok++;log("qc")}else{z.wrong.push(q.w);grade(K(q.w),0,"quiz")}
    $("next").onclick=()=>{z.i++;quizShow()}}}
 
 /* ---------- tones ---------- */
 const TM={"ā":1,"ē":1,"ī":1,"ō":1,"ū":1,"ǖ":1,"á":2,"é":2,"í":2,"ó":2,"ú":2,"ǘ":2,"ǎ":3,"ě":3,"ǐ":3,"ǒ":3,"ǔ":3,"ǚ":3,"à":4,"è":4,"ì":4,"ò":4,"ù":4,"ǜ":4};
 const sylTone=s=>{for(const c of s)if(TM[c])return TM[c];return 0};
 let TZ=null;
-function toneStart(lv){const lim=lv==="plan"?(PLAN?.lv||4):/^\d$/.test(lv)?+lv:4;
+function toneStart(lv){if(needData())return;const lim=lv==="plan"?(PLAN?.lv||4):/^\d$/.test(lv)?+lv:4;
   const src=W().filter(w=>w.lv<=Math.max(lim,2)&&w.h.length<=2&&!/[一不]/.test(w.h)).filter(w=>{const sy=w.p.split(/\s+/);if(sy.length!==w.h.length)return false;const t=sy.map(sylTone);return!(t.length===2&&t[0]===3&&t[1]===3)});
-  TZ={qs:shuffle(src).slice(0,10),i:0,ok:0,lv,show:true};runShell("ฝึกวรรณยุกต์");toneShow()}
+  TZ={qs:shuffle(src).slice(0,10),i:0,ok:0,lv,show:false,miss:[]};runShell("ฝึกวรรณยุกต์");toneShow()}
 const TBN=["","ˉ 1","ˊ 2","ˇ 3","ˋ 4"];
-function toneShow(){const z=TZ;if(z.i>=z.qs.length){$("prog").textContent="";$("stage").innerHTML=`<div class="card center"><p class="big2">${z.ok}/${z.qs.length}</p><p>คำที่ตอบวรรณยุกต์ถูกทุกพยางค์</p><button class="pbtn" id="again">ฝึกอีกรอบ</button></div>`;$("again").onclick=()=>toneStart(z.lv);return}
+function toneShow(){const z=TZ;if(z.i>=z.qs.length){$("prog").textContent="";$("stage").innerHTML=`<div class="card center"><p class="big2">${z.ok}/${z.qs.length}</p><p>คำที่ตอบวรรณยุกต์ถูกทุกพยางค์</p>${z.miss.length?`<p class="sub">คำที่ยังพลาด แตะเพื่อดูรายละเอียด</p><div class="wl">${z.miss.map(w=>`<button class="chipw" data-open="${esc(K(w))}"><span class="zh">${esc(w.h)}</span> ${pyH(w.p)}</button>`).join("")}</div>`:""}<button class="pbtn" id="again">ฝึกอีกรอบ</button>${backPlanBtn()}</div>`;bindBack();$("again").onclick=()=>toneStart(z.lv);return}
   const w=z.qs[z.i],sy=w.p.split(/\s+/),tn=sy.map(sylTone),sel=sy.map(()=>null);$("prog").textContent=`${z.i+1} / ${z.qs.length} · ถูก ${z.ok}`;
   $("stage").innerHTML=`<div class="card quiz"><p class="qn">ฟังแล้วเลือกเสียงวรรณยุกต์ของแต่ละพยางค์</p><div class="qp"><button class="pbtn big" data-say="${esc(w.h)}">🔊 ฟังอีกครั้ง</button>
    <label class="tg"><input type="checkbox" id="tgz"${z.show?" checked":""}> แสดงตัวจีน</label><div class="fz zh sm" id="tz"${z.show?"":" hidden"}>${esc(w.h)}</div></div>
@@ -148,9 +202,36 @@ function toneShow(){const z=TZ;if(z.i>=z.qs.length){$("prog").textContent="";$("
   setTimeout(()=>A().say(w.h),250);$("tgz").onchange=e=>{z.show=e.target.checked;$("tz").hidden=!z.show};
   $("stage").querySelectorAll(".tbtns").forEach(g=>g.onclick=e=>{const b=e.target.closest(".tbtn");if(!b||$("chk").hidden)return;g.querySelectorAll(".tbtn").forEach(x=>x.classList.toggle("on",x===b));sel[+g.dataset.i]=+b.dataset.t;$("chk").disabled=sel.some(x=>x===null)});
   $("chk").onclick=()=>{let all=true;sel.forEach((t,i)=>{const ok=t===tn[i];all=all&&ok;logTone(tn[i],ok);const g=$("stage").querySelector(`.tbtns[data-i="${i}"]`);g.querySelectorAll(".tbtn").forEach(b=>{b.disabled=true;if(+b.dataset.t===tn[i])b.classList.add("right");else if(+b.dataset.t===t)b.classList.add("wrong")})});
-   log("t");if(all){z.ok++;log("tc")}$("chk").hidden=true;$("tz").hidden=false;
+   log("t");if(all){z.ok++;log("tc")}else z.miss.push(w);$("chk").hidden=true;$("tz").hidden=false;
    $("fb").innerHTML=`<div class="fbx ${all?"ok":"bad"}"><b>${all?"ถูกต้อง":"ยังไม่ถูก"}</b> <span class="zh">${esc(w.h)}</span> ${pyH(w.p)} — ${esc(first(w.th))} ${sayBtn(w.h,"")}</div><button class="pbtn wide" id="next">ต่อไป</button>`;
    $("next").onclick=()=>{z.i++;toneShow()}}}
+
+/* ---------- write from memory ---------- */
+let WZ=null;
+function writeStart(lv){if(needData())return;if(!window.HanziWriter){runShell("เขียนจากความจำ",`<div class="card center"><p>ตัววาดลำดับขีดยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง</p></div>`);return}
+  const top=lv==="plan"?(PLAN?.lv||4):/^\d$/.test(lv)?+lv:4;
+  let src=(lv==="saved"?pool("saved"):W().filter(w=>w.lv<=top)).filter(w=>w.h.length<=2&&/^[一-鿿]+$/.test(w.h));
+  const studied=shuffle(src.filter(w=>SRS[K(w)])),fresh=src.filter(w=>!SRS[K(w)]).sort(prio).slice(0,120);
+  const qs=[...studied.slice(0,5),...shuffle(fresh)].slice(0,8);
+  WZ={qs:shuffle(qs),i:0,ok:0,lv,miss:[]};runShell("เขียนจากความจำ");writeShow()}
+function writeShow(){const z=WZ;stopTTS();
+  if(z.i>=z.qs.length){$("prog").textContent="";$("stage").innerHTML=`<div class="card center"><p class="big2">${z.ok}/${z.qs.length}</p><p>คำที่เขียนได้เองโดยไม่ต้องดูเฉลย</p>${z.miss.length?`<p class="sub">คำที่ควรเขียนซ้ำ (เพิ่มเข้าแฟลชการ์ดแล้ว)</p><div class="wl">${z.miss.map(w=>`<button class="chipw" data-open="${esc(K(w))}"><span class="zh">${esc(w.h)}</span> ${esc(first(w.th))}</button>`).join("")}</div>`:""}<div class="row center"><button class="pbtn" id="again">เขียนอีกชุด</button>${backPlanBtn()}</div></div>`;$("again").onclick=()=>writeStart(z.lv);bindBack();return}
+  const w=z.qs[z.i],chars=[...w.h];let ci=0,mist=0,shown=false;$("prog").textContent=`${z.i+1} / ${z.qs.length} · ได้ ${z.ok}`;
+  $("stage").innerHTML=`<div class="card quiz"><p class="qn">เขียนคำนี้จากความจำ (ตามลำดับขีด)</p><div class="qp"><div class="th big">${esc(first(w.th))}</div><div class="py big">${pyH(w.p)}</div><button class="pbtn ghost sm" data-say="${esc(w.h)}">🔊 ฟัง</button></div>
+   <div class="wrow">${chars.map((c,i)=>`<div class="wbox${i===0?" on":""}" id="wb${i}"></div>`).join("")}</div>
+   <p class="sub center" id="wmsg">เขียนตัวที่ 1 จาก ${chars.length} · พลาดเกิน 3 ครั้งจะมีขีดใบ้</p>
+   <div class="row center"><button class="pbtn ghost" id="wshow">ดูเฉลย</button><button class="pbtn ghost" id="wskip">ข้าม</button></div><div id="fb"></div></div>`;
+  setTimeout(()=>A().say(w.h),250);
+  const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const finish=()=>{const ok=!shown&&mist<=chars.length*2;if(ok){z.ok++;log("wr")}else{z.miss.push(w);grade(K(w),0,"quiz")}log("wq");
+    $("wshow").hidden=$("wskip").hidden=true;$("fb").innerHTML=`<div class="fbx ${ok?"ok":"bad"}"><b>${ok?"เขียนได้ถูกต้อง":shown?"ดูเฉลยแล้ว ลองจำรูปตัวอักษรไว้":"เขียนได้ แต่ยังพลาดหลายขีด"}</b> <span class="zh">${esc(w.h)}</span> ${pyH(w.p)} — ${esc(first(w.th))}</div><button class="pbtn wide" id="next">ต่อไป</button>`;$("next").onclick=()=>{z.i++;writeShow()}};
+  const make=i=>{const el=$("wb"+i);if(!el)return;el.innerHTML="";const sz=Math.min(220,Math.floor((PR().clientWidth-80)/chars.length));
+    const wr=HanziWriter.create(el,chars[i],{width:sz,height:sz,padding:10,showCharacter:false,showOutline:false,showHintAfterMisses:3,highlightOnComplete:true,strokeColor:css("--ink"),drawingColor:css("--hi"),highlightColor:css("--t3"),outlineColor:css("--rule"),drawingWidth:Math.max(14,sz/14),charDataLoader:(ch,ok,err)=>A().STROKES[ch]?ok(A().STROKES[ch]):err()});
+    wr.quiz({onMistake:()=>{mist++},onComplete:r=>{el.classList.remove("on");wr.showCharacter();ci++;if(ci<chars.length){$("wb"+ci).classList.add("on");$("wmsg").textContent=`เขียนตัวที่ ${ci+1} จาก ${chars.length}`;make(ci)}else finish()}});
+    el._w=wr};
+  A().loadStrokes(w.h).then(()=>make(0)).catch(()=>{$("wmsg").textContent="โหลดลำดับขีดไม่ได้ กดข้ามได้"});
+  $("wshow").onclick=()=>{shown=true;for(let i=0;i<chars.length;i++){const el=$("wb"+i);if(el&&el._w){try{el._w.cancelQuiz();el._w.showCharacter()}catch(e){}}else if(el){el.innerHTML=`<span class="zh" style="font-size:80px">${esc(chars[i])}</span>`}}finish()};
+  $("wskip").onclick=()=>{shown=true;z.miss.push(w);grade(K(w),0,"quiz");z.i++;writeShow()}}
 
 /* ---------- mock tests ---------- */
 let VSET=null;
@@ -172,30 +253,37 @@ async function mockBuild(lv,n){if(lv===7&&!W().some(w=>w.lv===7))await new Promi
 const REAL={4:1};let RM=null;
 const loadReal=()=>RM||(RM=(window.getJ?getJ("mock4.json"):fetch("mock4.json").then(r=>r.json())).catch(e=>{RM=null;throw e}));
 function mockHome(){runShell("ข้อสอบจำลอง HSK 3.0",`<div class="card"><b>HSK 4 · ข้อสอบจำลองรูปแบบจริง 3 ชุด</b><p class="sub">รูปแบบเดียวกับข้อสอบ HSK 3.0 ระดับ 4 ได้แก่ 听力 32 ข้อ (ราว 20 นาที), 阅读 32 ข้อ (30 นาที) และ 写作 6 ข้อ (25 นาที) เต็ม 300 ผ่าน 180 ระหว่างสอบไม่บอกเฉลย ดูเฉลยและบทพูดได้หลังส่ง</p>
-  <div class="row">${[1,2,3].map(n=>{const r=MOCK[`4-${n}`];return`<button class="pbtn ${r?(r.s>=180?"ok":"bad"):""}" data-real="${n}">ชุด ${n}${r?`<small>${r.s}/300</small>`:"<small>ยังไม่ได้ทำ</small>"}</button>`}).join("")}</div></div>
+  <div class="row">${[1,2,3].map(n=>{const r=MOCK[`4-${n}`],pr=LS.get(PKn(4,n),null),cont=!!pr;return`<div class="mset"><button class="pbtn ${r?(r.s>=180?"ok":"bad"):""}" data-real="${n}">ชุด ${n}<small>${cont?"ทำค้างไว้":r?`ล่าสุด ${r.s}/300`:"ยังไม่ได้ทำ"}</small></button>${r&&r.ans?`<button class="pbtn ghost sm" data-rev="${n}">ดูเฉลยล่าสุด</button>`:""}</div>`}).join("")}</div></div>
   <div class="card soft"><b>แบบฝึกรวมระดับอื่น</b><p class="sub">ระดับ 1–3, 5, 6, 7–9 ยังเป็นแบบฝึกที่สร้างจากคลังคำ ยังไม่ใช่รูปแบบข้อสอบจริง (กำลังทยอยทำเพิ่ม)</p>
   <div class="mgrid">${[1,2,3,5,6,7].map(l=>`<div><b>HSK ${LVN(l)}</b><div class="row">${[1,2,3].map(n=>{const r=MOCK[`${l}-${n}`];return`<button class="pbtn ${r?(r.s>=180?"ok":"bad"):"ghost"}" data-l="${l}" data-n="${n}">ชุด ${n}${r?`<small>${r.s}/300</small>`:""}</button>`}).join("")}</div></div>`).join("")}</div></div>`);
   $("stage").querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{$("stage").innerHTML=`<div class="card center"><p>กำลังเตรียมแบบฝึก…</p></div>`;const T=await mockBuild(+b.dataset.l,+b.dataset.n);mockRun(T)});
-  $("stage").querySelectorAll("[data-real]").forEach(b=>b.onclick=async()=>{$("stage").innerHTML=`<div class="card center"><p>กำลังเตรียมข้อสอบ…</p></div>`;try{const d=await loadReal();realStart(4,+b.dataset.real,d["4"][+b.dataset.real-1])}catch(e){$("stage").innerHTML=`<div class="card center"><p>โหลดข้อสอบไม่ได้ ลองต่อเน็ตแล้วเปิดใหม่</p></div>`}})}
+  $("stage").querySelectorAll("[data-rev]").forEach(b=>b.onclick=()=>realReview(4,+b.dataset.rev));$("stage").querySelectorAll("[data-real]").forEach(b=>b.onclick=async()=>{$("stage").innerHTML=`<div class="card center"><p>กำลังเตรียมข้อสอบ…</p></div>`;try{const d=await loadReal();realStart(4,+b.dataset.real,d["4"][+b.dataset.real-1])}catch(e){$("stage").innerHTML=`<div class="card center"><p>โหลดข้อสอบไม่ได้ ลองต่อเน็ตแล้วเปิดใหม่</p></div>`}})}
 
 /* ---- real-format exam ---- */
 const ABCD="ABCDEF";
 function speakLines(lines){try{speechSynthesis.cancel();const vs=speechSynthesis.getVoices().filter(v=>/^zh[-_]CN/i.test(v.lang));
   for(const[who,t]of lines){const u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";u.rate=.92;if(vs.length){u.voice=vs[who==="男"&&vs.length>1?1:0]}u.pitch=who==="男"?.78:who==="女"?1.2:1;speechSynthesis.speak(u)}}catch(e){}}
-function realStart(lv,n,S){const secs=[
+function realBuild(S){const secs=[
    {k:"L",name:"听力 ฟัง",min:20,pages:[...S.L1.map(x=>({t:"L",x,qs:[x]})),...S.L2.map(x=>({t:"L",x,qs:x.qs||[x]}))]},
    {k:"R",name:"阅读 อ่าน",min:30,pages:[...S.R1a.i.map(x=>({t:"R1",bank:S.R1a.o,x,qs:[x]})),...S.R1b.i.map(x=>({t:"R1",bank:S.R1b.o,x,qs:[x]})),...S.R2.map(x=>({t:"R2",x,qs:x.qs})),...S.R3.map(x=>({t:"R3",x,qs:x.a.map((a,i)=>({a,i}))}))]},
    {k:"W",name:"写作 เขียน",min:25,pages:[...S.W1.map(x=>({t:"W1",x,qs:[x]})),{t:"W2",x:S.W2,qs:[S.W2]}]}];
-  let no=0;for(const sc of secs)for(const p of sc.pages)for(const q of p.qs)q.no=++no;
-  MT={real:1,lv,n,secs,s:0,p:0,ans:new Map,plays:new Map,t0:Date.now(),st:Date.now()};realIntro()}
-function realIntro(){const z=MT,sc=z.secs[z.s];speechSynthesis.cancel();const nq=sc.pages.reduce((a,p)=>a+p.qs.length,0);
+  let no=0;for(const sc of secs)for(const p of sc.pages)for(const q of p.qs)q.no=++no;return secs}
+const PK="hsk_mprog";const PKn=(lv,n)=>`${PK}_${lv}-${n}`;
+function realSave(){const z=MT;if(!z||!z.real||z.done)return;LS.set(PKn(z.lv,z.n),{lv:z.lv,n:z.n,s:z.s,p:z.p,ans:[...z.ans],plays:[...z.plays],t0:z.t0,el:Date.now()-z.st})}
+function realStart(lv,n,S){const secs=realBuild(S);const pr=LS.get(PKn(lv,n),null);
+  const fresh=()=>{try{localStorage.removeItem(PKn(lv,n))}catch(e){}MT={real:1,lv,n,secs,s:0,p:0,ans:new Map,plays:new Map,t0:Date.now(),st:Date.now()};realIntro()};
+  if(pr&&pr.lv===lv&&pr.n===n){const cnt=pr.ans.length;
+    $("stage").innerHTML=`<div class="card center"><p><b>มีข้อสอบชุดนี้ที่ทำค้างไว้</b></p><p class="sub">ตอบไปแล้ว ${cnt} ข้อ · ค้างอยู่ที่พาร์ท ${pr.s+1}/3</p><div class="row center"><button class="pbtn" id="resume">ทำต่อจากเดิม</button><button class="pbtn ghost" id="restart">เริ่มใหม่</button></div></div>`;
+    $("resume").onclick=()=>{MT={real:1,lv,n,secs,s:pr.s,p:pr.p,ans:new Map(pr.ans),plays:new Map(pr.plays),t0:pr.t0,st:Date.now()-Math.min(pr.el||0,secs[pr.s].min*6e4)};realShow()};$("restart").onclick=fresh;return}
+  fresh()}
+function realIntro(){const z=MT,sc=z.secs[z.s];stopTTS();const nq=sc.pages.reduce((a,p)=>a+p.qs.length,0);
   $("prog").textContent=`HSK ${z.lv} ชุด ${z.n}`;
   $("stage").innerHTML=`<div class="card center"><p class="sub">พาร์ทที่ ${z.s+1}/3</p><p class="big2">${esc(sc.name)}</p><p>${nq} ข้อ · ราว ${sc.min} นาที</p>
    <p class="sub">${sc.k==="L"?"กดฟังได้ 2 ครั้งต่อข้อ (สอบจริงเปิดให้ฟังครั้งเดียว) ฟังแล้วเลือกคำตอบ":sc.k==="R"?"เลือกคำตอบได้เลย ย้อนกลับไปแก้ในพาร์ทนี้ได้":"พิมพ์ประโยคภาษาจีน ใช้คีย์บอร์ดจีน (พินอิน หรือเขียนด้วยมือ) ของ iPhone ได้"}</p>
    <button class="pbtn" id="go">เริ่ม</button></div>`;$("go").onclick=()=>{z.st=Date.now();z.p=0;realShow()}}
 const tleft=()=>{const sc=MT.secs[MT.s],l=sc.min*60-Math.round((Date.now()-MT.st)/1000);return l};
 let TMR=0;function tick(){clearInterval(TMR);TMR=setInterval(()=>{if(!MT||!MT.real||!$("tm")){clearInterval(TMR);return}const l=tleft();$("tm").textContent=l>0?`${Math.floor(l/60)}:${String(l%60).padStart(2,"0")}`:"หมดเวลา";$("tm").classList.toggle("late",l<=60)},1000)}
-function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];speechSynthesis.cancel();
+function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];stopTTS();realSave();
   const first=pg.qs[0].no,last=pg.qs[pg.qs.length-1].no;$("prog").innerHTML=`${esc(sc.name)} · ข้อ ${first}${last>first?"–"+last:""} <b id="tm" class="tm"></b>`;tick();
   const optList=(q,key)=>`<div class="opts col">${q.o.map((o,j)=>`<button class="opt left${z.ans.get(key)===j?" sel":""}" data-k="${key}" data-j="${j}"><b class="ab">${ABCD[j]}</b> ${esc(o)}</button>`).join("")}</div>`;
   let h="";
@@ -205,15 +293,15 @@ function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];speechSynthesis.c
   else if(pg.t==="R2")h=`<div class="card quiz"><p class="qn">${first}${last>first?"～"+last:""}. 请选出正确答案</p><p class="rtxt zh">${esc(pg.x.p)}</p>${pg.qs.map(q=>`<p class="qq zh">${q.no}. ${esc(q.q)}</p>${optList(q,q.no)}`).join("")}</div>`;
   else if(pg.t==="R3"){let p=esc(pg.x.p);pg.qs.forEach((q,i)=>{const v=z.ans.get(q.no);p=p.replace(`（${i+1}）`,`<span class="blank">（${q.no}）<select data-k="${q.no}" aria-label="ช่องที่ ${q.no}"><option value="">เลือก</option>${pg.x.o.map((o,j)=>`<option value="${j}"${v===j?" selected":""}>${ABCD[j]}</option>`).join("")}</select></span>`)});
     h=`<div class="card quiz"><p class="qn">选句填空 เลือกประโยคเติมในช่องว่าง</p><p class="rtxt zh r3">${p}</p><div class="bank col">${pg.x.o.map((o,j)=>`<span><b>${ABCD[j]}</b> <span class="zh">${esc(o)}</span></span>`).join("")}</div></div>`}
-  else if(pg.t==="W1")h=`<div class="card quiz"><p class="qn">${first}. 看图，用词造句 ดูภาพแล้วแต่งประโยคด้วยคำที่กำหนด</p><div class="pic"><span class="sub">ภาพ</span><p class="zh">${esc(pg.x.pic)}</p><p class="sub">${esc(pg.x.th)}</p></div><p class="wword zh">${esc(pg.x.w)}</p><textarea class="wta zh" data-k="${first}" rows="2" placeholder="พิมพ์ประโยคภาษาจีนที่ใช้คำว่า ${esc(pg.x.w)}">${esc(z.ans.get(first)||"")}</textarea></div>`;
+  else if(pg.t==="W1")h=`<div class="card quiz"><p class="qn">${first}. 看图，用词造句 ดูภาพแล้วแต่งประโยคด้วยคำที่กำหนด</p><div class="pic"><span class="sub">ภาพ (คำบรรยายแทนรูป)</span><p>${esc(String(pg.x.th).replace(/^ภาพ:\s*/,""))}</p></div><p class="wword zh">${esc(pg.x.w)}</p><textarea class="wta zh" data-k="${first}" rows="2" placeholder="พิมพ์ประโยคภาษาจีนที่ใช้คำว่า ${esc(pg.x.w)}">${esc(z.ans.get(first)||"")}</textarea></div>`;
   else if(pg.t==="W2")h=`<div class="card quiz"><p class="qn">${first}. 写短文</p><p class="rtxt zh">${esc(pg.x.t)}</p><p class="sub">${esc(pg.x.th)}</p><textarea class="wta zh big" data-k="${first}" rows="8" placeholder="เขียนอย่างน้อย 80 ตัวอักษร">${esc(z.ans.get(first)||"")}</textarea><p class="sub" id="cc"></p></div>`;
   const lastPage=z.p===sc.pages.length-1;
-  $("stage").innerHTML=h+`<div class="row navr"><button class="pbtn ghost" id="prev"${z.p?"":" disabled"}>← ก่อนหน้า</button><span class="sub">${z.p+1}/${sc.pages.length}</span><button class="pbtn" id="nextp">${lastPage?(z.s<2?"จบพาร์ทนี้":"ส่งข้อสอบ"):"ถัดไป →"}</button></div>`;
+  $("stage").innerHTML=h+`<div class="row navr"><button class="pbtn ghost" id="prev"${z.p?"":" disabled"}>← ก่อนหน้า</button><span class="sub">ข้อ ${last-sc.pages[0].qs[0].no+1}/${sc.pages.reduce((a,p)=>a+p.qs.length,0)}</span><button class="pbtn" id="nextp">${lastPage?(z.s<2?"จบพาร์ทนี้":"ส่งข้อสอบ"):"ถัดไป →"}</button></div>`;
   const st=$("stage");
-  st.querySelectorAll(".opt[data-k]").forEach(b=>b.onclick=()=>{z.ans.set(+b.dataset.k,+b.dataset.j);st.querySelectorAll(`.opt[data-k="${b.dataset.k}"]`).forEach(x=>x.classList.toggle("sel",x===b))});
-  st.querySelectorAll("select[data-k]").forEach(s=>s.onchange=()=>{s.value===""?z.ans.delete(+s.dataset.k):z.ans.set(+s.dataset.k,+s.value)});
+  st.querySelectorAll(".opt[data-k]").forEach(b=>b.onclick=()=>{z.ans.set(+b.dataset.k,+b.dataset.j);realSave();st.querySelectorAll(`.opt[data-k="${b.dataset.k}"]`).forEach(x=>x.classList.toggle("sel",x===b))});
+  st.querySelectorAll("select[data-k]").forEach(s=>s.onchange=()=>{s.value===""?z.ans.delete(+s.dataset.k):z.ans.set(+s.dataset.k,+s.value);realSave()});
   const cc=()=>{const t=st.querySelector(".wta.big");if(t)$("cc").textContent=`${hanCount(t.value)} ตัวอักษร (ต้องการอย่างน้อย 80)`};
-  st.querySelectorAll(".wta").forEach(t=>t.oninput=()=>{z.ans.set(+t.dataset.k,t.value);cc()});cc();
+  st.querySelectorAll(".wta").forEach(t=>t.oninput=()=>{z.ans.set(+t.dataset.k,t.value);cc();clearTimeout(t._sv);t._sv=setTimeout(realSave,600)});cc();
   if(pg.t==="L"){const key="p"+first,btn=$("play");const go=()=>{if(!btn.isConnected)return;const pl=(z.plays.get(key)||0)+1;if(pl>2)return;z.plays.set(key,pl);
       speakLines([...(pg.x.d||pg.x.p),...pg.qs.map(q=>["","问："+q.q])]);btn.textContent="🔊 ฟังอีกครั้ง";btn.disabled=pl>=2;btn.nextElementSibling.textContent=`ฟังได้อีก ${2-pl} ครั้ง`};
     btn.onclick=go;if(!z.plays.get(key))setTimeout(go,350)}
@@ -221,7 +309,7 @@ function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];speechSynthesis.c
   $("nextp").onclick=()=>{if(!lastPage){z.p++;realShow();window.scrollTo(0,0);return}
     const un=sc.pages.flatMap(p=>p.qs).filter(q=>!z.ans.has(q.no)||z.ans.get(q.no)==="").length;
     if(un&&$("nextp").dataset.c!=="1"){$("nextp").dataset.c="1";$("nextp").textContent=`ยังไม่ได้ตอบ ${un} ข้อ · แตะอีกครั้งเพื่อไปต่อ`;return}
-    speechSynthesis.cancel();if(z.s<2){z.s++;realIntro()}else realGrade()}}
+    stopTTS();if(z.s<2){z.s++;realIntro()}else realGrade()}}
 const hanCount=t=>(String(t||"").match(/[一-鿿]/g)||[]).length;
 const wAuto=(t,w)=>{t=String(t||"").trim();return t.includes(w)&&hanCount(t)>=Math.max(5,w.length+3)&&/[。！？!?]$/.test(t)};
 function realGrade(){const z=MT;const res=[0,0];const tot=[0,0];
@@ -239,15 +327,22 @@ function realWriting(){const z=MT,W=z.secs[2].pages;$("prog").textContent="ต�
   $("stage").querySelectorAll("[data-w]").forEach(g=>g.onclick=e=>{const b=e.target.closest("button");if(!b)return;z.wself[+g.dataset.w]=b.dataset.v==="1";g.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
   $("stage").querySelectorAll("[data-r]").forEach(c=>c.onchange=()=>z.rub[+c.dataset.r]=c.checked);
   $("fin").onclick=realEnd;window.scrollTo(0,0)}
-function realEnd(){const z=MT;const ws=Math.round(z.wself.filter(Boolean).length*12+z.rub.filter(Boolean).length*10);const sc=[...z.sc,ws],tot=sc.reduce((a,b)=>a+b,0);
-  MOCK[`${z.lv}-${z.n}`]={s:tot,sec:sc,d:today(),m:Math.round((Date.now()-z.t0)/6e4),real:1};log("m");save();$("prog").textContent="";
-  const rev=z.secs.slice(0,2).map((sc,i)=>`<details class="card rev"><summary><b>${esc(sc.name)}</b> ถูก ${z.raw[0][i]}/${z.raw[1][i]} ข้อ</summary>${sc.pages.map(p=>{
-    const head=p.t==="L"?`<div class="scr zh">${(p.x.d||p.x.p).map(([w,t])=>`<p>${w?`<b>${w}：</b>`:""}${esc(t)}</p>`).join("")}</div>`:p.t==="R1"?`<p class="zh">${esc(p.x.t).replace(/\n/g,"<br>")}</p>`:p.t==="R2"?`<p class="zh sm2">${esc(p.x.p)}</p>`:`<p class="zh sm2">${esc(p.x.p)}</p>`;
+function revHtml(secs,ans){const raw=[[0,0],[0,0]];secs.slice(0,2).forEach((sc,i)=>{for(const p of sc.pages)for(const q of p.qs){raw[i][1]++;if(ans.get(q.no)===q.a)raw[i][0]++}});
+  return secs.slice(0,2).map((sc,i)=>`<details class="card rev"><summary><b>${esc(sc.name)}</b> · ถูก ${raw[i][0]}/${raw[i][1]} ข้อ</summary>${sc.pages.map(p=>{
+    const lines=p.t==="L"?(p.x.d||p.x.p):null;
+    const head=lines?`<div class="scr zh"><button class="say" data-say="${esc(lines.map(l=>l[1]).join("。"))}" aria-label="ฟังบทพูดนี้อีกครั้ง" style="float:right">🔊</button>${lines.map(([w,t])=>`<p>${w?`<b>${w}：</b>`:""}${esc(t)}</p>`).join("")}</div>`:p.t==="R1"?`<p class="zh">${esc(p.x.t).replace(/\n/g,"<br>")}</p>`:`<p class="zh sm2">${esc(p.x.p)}</p>`;
     const opts=p.t==="R1"?p.bank:p.t==="R3"?p.x.o:null;
-    return`<div class="ritem">${head}${p.qs.map(q=>{const u=z.ans.get(q.no),ok=u===q.a,o=opts||q.o;return`<p class="${ok?"rok":"rbad"}">${ok?"✓":"✗"} ${q.no}. ${q.q?`<span class="zh">${esc(q.q)}</span> `:""}เฉลย <b class="zh">${ABCD[q.a]} ${esc(o[q.a])}</b>${ok?"":` · คุณตอบ ${u==null?"—":ABCD[u]}`}</p>`}).join("")}</div>`}).join("")}</details>`).join("");
+    return`<div class="ritem">${head}${p.qs.map(q=>{const u=ans.get(q.no),ok=u===q.a,o=opts||q.o;return`<p class="${ok?"rok":"rbad"}">${ok?"✓":"✗"} ${q.no}. ${q.q?`<span class="zh">${esc(q.q)}</span> `:""}เฉลย <b class="zh">${ABCD[q.a]} ${esc(o[q.a])}</b>${ok?"":` · คุณตอบ ${u==null?"—":ABCD[u]}`}</p>`}).join("")}</div>`}).join("")}</details>`).join("")}
+async function realReview(lv,n){const r=MOCK[`${lv}-${n}`];if(!r||!r.ans)return;$("stage").innerHTML=`<div class="card center"><p>กำลังเปิดเฉลย…</p></div>`;
+  try{const d=await loadReal();const secs=realBuild(d[String(lv)][n-1]);
+    $("stage").innerHTML=`<div class="card center"><p class="sub">HSK ${lv} ชุด ${n} · ทำเมื่อ ${esc(r.d)}</p><p class="big2">${r.s}<small>/300</small></p></div><h2 class="h2">เฉลยและบทพูด</h2>${revHtml(secs,new Map(r.ans))}<div class="row center"><button class="pbtn" id="mh">กลับไปหน้าข้อสอบ</button></div>`;$("mh").onclick=mockHome;window.scrollTo(0,0)}
+  catch(e){$("stage").innerHTML=`<div class="card center"><p>เปิดเฉลยไม่ได้</p></div>`}}
+function realEnd(){const z=MT;const ws=Math.round(z.wself.filter(Boolean).length*12+z.rub.filter(Boolean).length*10);const sc=[...z.sc,ws],tot=sc.reduce((a,b)=>a+b,0);
+  MOCK[`${z.lv}-${z.n}`]={s:tot,sec:sc,d:today(),m:Math.round((Date.now()-z.t0)/6e4),real:1,ans:[...z.ans].filter(([k,v])=>typeof v==="number"),raw:z.raw};z.done=1;try{localStorage.removeItem(PKn(z.lv,z.n))}catch(e){}log("m");save();$("prog").textContent="";
+  const rev=revHtml(z.secs,z.ans);
   $("stage").innerHTML=`<div class="card center"><p class="sub">HSK 4 ข้อสอบจำลองชุด ${z.n}</p><p class="big2">${tot}<small>/300</small></p><p>${tot>=180?"ผ่านเกณฑ์ (180)":"ยังไม่ถึงเกณฑ์ผ่าน 180"} ${tot>=250?"· ถึงเป้า 250+ แล้ว":`· ห่างเป้า 250 อีก ${Math.max(0,250-tot)} คะแนน`}</p>
    <div class="secs">${z.secs.map((s,i)=>`<div><span>${esc(s.name)}</span><div class="bar"><b style="width:${sc[i]}%;background:var(${sc[i]>=60?"--t3":"--hi"})"></b></div><b>${sc[i]}</b></div>`).join("")}</div><p class="sub">ใช้เวลา ${MOCK[`${z.lv}-${z.n}`].m} นาที</p></div>
-   <h2 class="h2">เฉลยและบทพูด</h2>${rev}<div class="row center"><button class="pbtn" id="mh">กลับไปหน้าข้อสอบ</button></div>`;$("mh").onclick=mockHome;window.scrollTo(0,0)}
+   <h2 class="h2">เฉลยและบทพูด</h2>${rev}<div class="row center"><button class="pbtn" id="mh">กลับไปหน้าข้อสอบ</button>${backPlanBtn()}</div>`;$("mh").onclick=mockHome;bindBack();window.scrollTo(0,0)}
 let MT=null;
 function mockRun(T){MT={T,s:0,i:0,res:T.secs.map(()=>[]),t0:Date.now()};mockShow()}
 function mockShow(){const z=MT,sec=z.T.secs[z.s];if(!sec){return mockEnd()}const q=sec[1][z.i];if(!q){z.s++;z.i=0;if(z.T.secs[z.s])$("stage").innerHTML=`<div class="card center"><p>จบพาร์ท ${esc(sec[0])}</p><button class="pbtn" id="nx">เริ่มพาร์ท ${esc(z.T.secs[z.s][0])}</button></div>`,$("nx").onclick=mockShow;else mockEnd();return}
@@ -257,7 +352,7 @@ function mockShow(){const z=MT,sec=z.T.secs[z.s];if(!sec){return mockEnd()}const
   else if(q.k==="fill")html=`<div class="card quiz"><p class="qn">เลือกคำที่เติมในช่องว่างได้ถูกต้อง</p><div class="qp"><div class="zh sent">${esc(q.s)}</div></div><div class="opts">${q.opts.map((o,j)=>`<button class="opt" data-j="${j}"><span class="zh">${esc(o.h)}</span></button>`).join("")}</div><div id="fb"></div></div>`;
   else if(q.k==="order")html=`<div class="card quiz"><p class="qn">แตะคำเรียงให้เป็นประโยคที่ถูกต้อง</p><div class="built zh" id="built"></div><div class="opts chunks">${q.sh.map(i=>`<button class="opt chip2" data-c="${i}"><span class="zh">${esc(q.c[i])}</span></button>`).join("")}</div><div class="row"><button class="pbtn ghost" id="undo">ลบคำล่าสุด</button><button class="pbtn" id="chk" disabled>ตรวจคำตอบ</button></div><div id="fb"></div></div>`;
   $("stage").innerHTML=html;if(q.k==="lw")setTimeout(()=>A().say(q.w.h),250);if(q.k==="ls")setTimeout(()=>A().say(q.say),250);
-  const done=(ok,extra)=>{z.res[z.s].push(ok?1:0);if(!ok)grade(K(q.w),0);log("q");if(ok)log("qc");
+  const done=(ok,extra)=>{z.res[z.s].push(ok?1:0);if(!ok)grade(K(q.w),0,"quiz");log("q");if(ok)log("qc");
     if(extra)$("fb").innerHTML=extra;$("fb").insertAdjacentHTML("beforeend",`<button class="pbtn wide" id="next">ต่อไป</button>`);$("next").onclick=()=>{z.i++;mockShow()}};
   if(q.k==="order"){const seq=[];const bt=$("built");const upd=()=>{bt.textContent=seq.map(i=>q.c[i]).join("")+(seq.length===q.c.length?q.end:"");$("chk").disabled=seq.length!==q.c.length;$("stage").querySelectorAll("[data-c]").forEach(b=>b.disabled=seq.includes(+b.dataset.c))};
     $("stage").querySelector(".chunks").onclick=e=>{const b=e.target.closest("[data-c]");if(!b||b.disabled)return;seq.push(+b.dataset.c);upd()};$("undo").onclick=()=>{seq.pop();upd()};
@@ -274,32 +369,54 @@ function mockEnd(){const z=MT;const sc=z.res.map((r,i)=>Math.round(100*r.reduce(
    <p class="sub">ใช้เวลา ${MOCK[`${z.T.lv}-${z.T.n}`].m} นาที · ข้อที่ผิดถูกเพิ่มเข้าแฟลชการ์ดแล้ว</p><div class="row center"><button class="pbtn" id="mh">กลับไปหน้าข้อสอบ</button></div></div>`;$("mh").onclick=mockHome}
 
 /* ---------- plan page ---------- */
-function renderPlan(){const el=$("pg-plan"),p=planInfo(),d=LOG[today()]||{},due=dueList().length;
-  const f=PLAN||{lv:4,date:"",hours:1};
-  el.innerHTML=`<div class="band wrap"><h1 class="ph">แผนเรียน</h1><p class="sub">ใส่ระดับที่จะสอบ วันสอบ และเวลาที่เรียนได้ต่อวัน แอปจะคำนวณว่าแต่ละวันต้องเรียนคำใหม่กี่คำ ฝึกฟังและวรรณยุกต์เท่าไหร่ และควรทำข้อสอบจำลองวันไหน</p>
-   <div class="card"><div class="form">
+let PEDIT=false;
+function planForm(f){return`<div class="card"><div class="form">
     <label>ระดับที่จะสอบ<select id="pLv">${[1,2,3,4,5,6,7].map(l=>`<option value="${l}"${f.lv==l?" selected":""}>HSK ${LVN(l)}</option>`).join("")}</select></label>
-    <label>วันสอบ<input type="date" id="pDate" value="${esc(f.date)}" min="${today()}"></label>
-    <label>เวลาเรียนต่อวัน<select id="pH">${[.5,1,1.5,2,3,4,5].map(h=>`<option value="${h}"${f.hours==h?" selected":""}>${h} ชั่วโมง</option>`).join("")}</select></label>
-   </div><button class="pbtn" id="pSave">${PLAN?"อัปเดตแผน":"สร้างแผน"}</button></div>
-   ${p?planBody(p,d,due):`<div class="card soft"><p>ยังไม่มีแผน เลือกวันสอบแล้วกด "สร้างแผน"</p></div>`}</div>`;
-  $("pSave").onclick=()=>{const date=$("pDate").value;if(!date){$("pDate").focus();return}PLAN={lv:+$("pLv").value,date,hours:+$("pH").value};save();countdown();renderPlan()};
-  el.querySelectorAll("[data-do]").forEach(b=>b.onclick=()=>{location.hash="#practice";setTimeout(()=>{const v="plan";({flash:()=>flashStart(v),quiz:()=>quizSetup(v),tone:()=>toneStart(v),mock:()=>mockHome()})[b.dataset.do]()},30)})}
-function planBody(p,d,due){if(p.days<0)return`<div class="card soft"><p>วันสอบผ่านไปแล้ว ตั้งวันสอบใหม่ได้เลย</p></div>`;
-  const pct=x=>Math.round(x/p.total*100);const nextMock=p.mocks.map((m,i)=>({m,i})).find(x=>!MOCK[`${PLAN.lv}-${x.i+1}`]);
-  const mockToday=nextMock&&nextMock.m<=today();
-  const tasks=[["flash","ทบทวนคำที่ถึงรอบ",d.r||0,due+(d.r||0)],["flash","คำใหม่ (เรียงคำที่ออกสอบบ่อยก่อน)",d.n||0,p.perDay],["quiz","ทดสอบฟัง / ความหมาย (ข้อ)",d.q||0,p.quiz*10],["tone","ฝึกวรรณยุกต์ (ข้อ)",d.t||0,p.tones*10]];
-  if(mockToday)tasks.push(["mock",`ข้อสอบจำลอง HSK ${LVN(PLAN.lv)} ชุดที่ ${nextMock.i+1}`,0,1]);
-  return`<div class="cards two">
-   <div class="card"><p class="sub">เหลือเวลา</p><p class="big2">${p.days}<small> วัน</small></p><p class="sub">เรียนคำใหม่ ${p.learn} วัน · ทบทวนและทำข้อสอบจำลอง ${p.reserve} วันสุดท้าย</p></div>
-   <div class="card"><p class="sub">คำศัพท์ที่ต้องรู้ HSK 1–${esc(LVN(PLAN.lv))} · ${p.total} คำ</p><div class="stack3"><b style="width:${pct(p.kn)}%;background:var(--t3)"></b><b style="width:${pct(p.lr)}%;background:var(--t2)"></b></div>
-    <p class="sub"><span style="color:var(--t3)">●</span> จำได้แล้ว ${p.kn} · <span style="color:var(--t2)">●</span> กำลังจำ ${p.lr} · ยังไม่เริ่ม ${p.nw}</p></div></div>
-   ${p.short?`<div class="card warn"><b>เวลาไม่พอเรียนครบทุกคำ</b><p>ต้องเรียนวันละ ${p.need} คำ แต่ ${PLAN.hours} ชั่วโมงทำได้ราว ${p.cap} คำ แอปจะให้เรียนคำที่ออกสอบบ่อยก่อน ถ้าอยากเรียนให้ครบ แนะนำเพิ่มเป็นวันละ ${p.recH} ชั่วโมง</p></div>`:""}
-   <h2 class="h2">วันนี้ต้องทำ</h2><div class="todo">${tasks.map(([k,l,a,b])=>{const ok=a>=b;return`<button class="card trow${ok?" done":""}" data-do="${k}"><span class="ck">${ok?"✓":""}</span><span class="tl">${esc(l)}</span><span class="tn">${Math.min(a,b)}/${b}</span></button>`}).join("")}</div>
-   <h2 class="h2">ข้อสอบจำลองตามแผน</h2><div class="card"><div class="mrow">${p.mocks.map((m,i)=>{const r=MOCK[`${PLAN.lv}-${i+1}`];return`<div><b>ชุดที่ ${i+1}</b><span class="sub">${esc(thDate(m))}</span><span>${r?`${r.s}/300`:m<=today()?"ถึงกำหนดแล้ว":"—"}</span></div>`}).join("")}</div></div>
-   <p class="sub">เวลาต่อวันแบ่งประมาณ: คำศัพท์ 50% · ฟัง 20% · วรรณยุกต์ 10% · อ่าน/เขียนในข้อสอบจำลอง 20%</p>`}
+    <label>วันสอบ<input type="date" id="pDate" value="${esc(f.date||"")}" min="${today()}"></label>
+    <label>เวลาเรียนต่อวัน<select id="pH">${[.5,1,1.5,2,3,4,5,6,8].map(h=>`<option value="${h}"${f.hours==h?" selected":""}>${h} ชั่วโมง</option>`).join("")}</select></label>
+    <label>คำที่รู้แล้ว<select id="pK">${[0,1,2,3,4,5].map(k=>`<option value="${k}"${(+f.known||0)===k?" selected":""}>${k?`รู้แล้วถึง HSK ${k} (ข้าม)`:"เริ่มจากศูนย์"}</option>`).join("")}</select></label>
+   </div><button class="pbtn" id="pSave">${PLAN?"บันทึกแผน":"สร้างเส้นทางเรียน"}</button></div>`}
+function dayKind(p,dt){if(dt===PLAN.date)return"exam";const mi=p.mocks.indexOf(dt);if(mi>=0)return"mock"+(mi+1);return dt>addDays(p.start,p.learnS-1)?"rev":"learn"}
+function daySteps(p,dt,kind){const d=LOG[dt]||{},due=dueList().length,st=[];if(kind==="exam")return st;
+  st.push({k:"rev",ic:"复",t:"ทบทวนคำที่ถึงรอบ",info:due?`เหลือ ${due} คำ`:(d.r?`ทบทวนแล้ว ${d.r} คำ`:"วันนี้ไม่มีคำถึงรอบ"),done:due===0,go:()=>flashStart("plan")});
+  if(kind!=="rev"&&p.perDay>0)st.push({k:"new",ic:"词",t:`เรียนคำใหม่ ${p.perDay} คำ`,info:`${Math.min(d.n||0,p.perDay)}/${p.perDay}`,done:(d.n||0)>=p.perDay,go:()=>flashStart("plan")});
+  st.push({k:"listen",ic:"听",t:"ฝึกฟัง 10 ข้อ",info:`${Math.min(d.q||0,10)}/10`,done:(d.q||0)>=10,go:()=>quizRun("plan","listen")});
+  st.push({k:"tone",ic:"调",t:"ฝึกวรรณยุกต์ 10 ข้อ",info:`${Math.min(d.t||0,10)}/10`,done:(d.t||0)>=10,go:()=>toneStart("plan")});
+  st.push({k:"write",ic:"写",t:"เขียนจากความจำ 8 คำ",info:`${Math.min(d.wq||0,8)}/8`,done:(d.wq||0)>=8,go:()=>writeStart("plan")});
+  if(kind.startsWith("mock")){const n=+kind.slice(4),r=MOCK[`${PLAN.lv}-${n}`];st.push({k:"mock",ic:"考",t:`ข้อสอบจำลอง ชุด ${n}`,info:r&&r.d>=dt?`${r.s}/300`:"ราว 75 นาที",done:!!(r&&r.d>=dt),go:()=>mockHome()})}
+  return st}
+function renderPlan(){const el=$("pg-plan");if(!W().length){el.innerHTML=`<div class="band wrap"><h1 class="ph">แผนเรียน</h1><div class="card center"><p>กำลังโหลดคำศัพท์…</p></div></div>`;return}
+  const p=planInfo();const f=PLAN||{lv:4,date:"",hours:1,known:0};
+  if(!p||PEDIT||p.days<0){el.innerHTML=`<div class="band wrap"><h1 class="ph">แผนเรียน</h1><p class="sub">${p&&p.days<0?"วันสอบผ่านไปแล้ว ตั้งวันสอบใหม่ได้เลย":"บอกระดับ วันสอบ และเวลาที่เรียนได้ แอปจะสร้างเส้นทางเป็นด่านรายวัน แต่ละวันมีขั้นตอนสั้น ๆ ให้ทำทีละขั้น"}</p>${planForm(f)}${PLAN&&p&&p.days>=0?`<button class="pbtn ghost" id="pCancel">ยกเลิก</button>`:""}</div>`;
+    $("pSave").onclick=()=>{const date=$("pDate").value;if(!date){$("pDate").focus();return}const old=PLAN;PLAN={lv:+$("pLv").value,date,hours:+$("pH").value,known:+$("pK").value,start:old&&old.start&&old.date===date?old.start:today()};PEDIT=false;save();countdown();renderPlan()};
+    $("pCancel")&&($("pCancel").onclick=()=>{PEDIT=false;renderPlan()});return}
+  const td=today(),kindT=dayKind(p,td),steps=daySteps(p,td,kindT),doneAll=steps.length>0&&steps.every(x=>x.done);
+  if(doneAll&&!(LOG[td]||{}).pd){LOG[td]=LOG[td]||{};LOG[td].pd=1;save();PLAN._cele=td}
+  const nextI=steps.findIndex(x=>!x.done),pct=x=>p.total?Math.round(x/p.total*100):0;
+  const LESSON=`<div class="card lesson" id="lesson">${kindT==="exam"?`<b>วันนี้วันสอบ 🏁</b><p>ทบทวนเบา ๆ พักผ่อนให้พอ แล้วไปสอบอย่างมั่นใจ สู้ ๆ</p>`:`<div class="row" style="margin:0;justify-content:space-between"><b>ด่านวันนี้${kindT.startsWith("mock")?" · วันข้อสอบจำลอง":kindT==="rev"?" · ช่วงทบทวน":""}</b><span class="sub">${steps.filter(x=>x.done).length}/${steps.length} ขั้น</span></div>
+    ${doneAll?`<div class="cele">🎉 ผ่านด่านวันนี้แล้ว เก่งมาก! พรุ่งนี้มาต่อกัน</div>`:""}
+    <ol class="steps">${steps.map((x,i)=>`<li class="${x.done?"done":i===nextI?"next":""}"><span class="sic">${x.done?"✓":x.ic}</span><span class="stx"><b>${esc(x.t)}</b><small>${esc(x.info)}</small></span>${x.done?"":`<button class="pbtn ${i===nextI?"":"ghost"} sm" data-step="${i}">${i===nextI?"เริ่ม":"ทำ"}</button>`}</li>`).join("")}</ol>`}</div>`;
+  // path nodes
+  const days=[];for(let i=0;;i++){const dt=addDays(p.start,i);days.push(dt);if(dt>=PLAN.date||i>400)break}
+  const OFF=[0,46,72,46,0,-46,-72,-46];const icon={learn:"词",rev:"复",exam:"🏁"};
+  let html="",wk=-1;
+  days.forEach((dt,i)=>{const k=dayKind(p,dt),w=Math.floor(i/7);
+    if(w!==wk){wk=w;const rev=days.slice(i,i+7).every(x=>dayKind(p,x)!=="learn");html+=`<div class="unit${rev?" u2":""}"><b>${rev?"ช่วงทบทวน":"หน่วย "+(w+1)}</b><span>${rev?"ทบทวน · ข้อสอบจำลอง · พักให้พอ":w===0?"คำออกสอบบ่อย + ทบทวนรายวัน":"คำใหม่ + ฟัง + เขียน"}</span></div>`}
+    const g=LOG[dt]||{},act=g.n||g.r||g.q||g.t||g.wq;const stt=dt<td?(g.pd?"done":act?"part":"miss"):dt===td?(g.pd?"done cur":"cur"):"lock";
+    const ic=k.startsWith("mock")?"考":icon[k];const lab=dt===td?"วันนี้":k==="exam"?"วันสอบ":k.startsWith("mock")?"ข้อสอบจำลอง":thDate(dt);
+    html+=`<div class="pnode ${stt} k-${k.replace(/\d/,"")}" style="--x:${OFF[i%8]}px">${dt===td&&!g.pd?`<span class="pstart">เริ่ม</span>`:""}<button class="pdot" ${dt===td?'id="ptoday"':""} aria-label="${esc(lab)} ${esc(thDate(dt))}" ${dt===td?"":"tabindex=\"-1\""}>${g.pd?"✓":ic}</button><span class="plab">${esc(lab)}</span></div>${dt===td?LESSON:""}`});
+  el.innerHTML=`<div class="band wrap pwrap"><div class="row" style="margin:0;justify-content:space-between"><h1 class="ph">เส้นทางเรียน</h1><button class="pbtn ghost sm" id="pEdit">แก้แผน</button></div>
+   <div class="card psum"><div><b>HSK ${esc(LVN(PLAN.lv))}</b> · สอบ ${esc(thDate(PLAN.date))} · อีก <b class="num">${p.days}</b> วัน${streakDays()?` · 🔥 ${streakDays()} วัน`:""}</div>
+    <div class="stack3"><b style="width:${pct(p.kn)}%;background:var(--t3)"></b><b style="width:${pct(p.lr)}%;background:var(--t2)"></b></div>
+    <p class="sub">${p.kl?`ข้าม HSK 1–${p.kl} ที่รู้แล้ว · `:""}ต้องรู้ ${p.total} คำ: จำได้ ${p.kn} · กำลังจำ ${p.lr} · ยังไม่เริ่ม ${p.nw}</p>
+    ${p.short?`<p class="sub">วันละ ${PLAN.hours} ชม. ≈ คำใหม่ ${p.perDay} คำ/วัน · ก่อนสอบได้ราว ${p.reach}/${p.nw} คำ (เรียงคำออกสอบบ่อยก่อน)</p>`:""}</div>
+   <div class="path">${html}</div></div>`;
+  $("pEdit").onclick=()=>{PEDIT=true;renderPlan()};
+  el.querySelectorAll("[data-step]").forEach(b=>b.onclick=()=>{unlockTTS();FROMPLAN=true;const st=steps[+b.dataset.step];SKIPHOME=true;location.hash="#practice";st.go()});
+  const t=$("ptoday");if(t){t.onclick=()=>$("lesson").scrollIntoView({behavior:"smooth",block:"start"})}}
 const thDate=s=>{const d=new Date(s+"T00:00:00");return d.toLocaleDateString("th-TH",{day:"numeric",month:"short"})};
 
+function streakDays(){let n=0;for(let i=0;i<400;i++){const d=new Date(Date.now()-i*DAY);const k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;const g=LOG[k];if(g&&(g.n||g.r||g.q||g.t))n++;else if(i>0)break}return n}
 /* ---------- me page ---------- */
 function renderMe(){const el=$("pg-me");const ws=W();const lvStats=[1,2,3,4,5,6,7].map(l=>{const a=ws.filter(w=>w.lv===l);return[l,a.length,a.filter(w=>known(K(w))).length]});
   const days=Object.keys(LOG).sort();let streak=0;for(let i=0;;i++){const d=new Date(Date.now()-i*DAY);const k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;if(LOG[k]&&(LOG[k].n||LOG[k].r||LOG[k].q||LOG[k].t))streak++;else if(i>0)break}
@@ -310,9 +427,9 @@ function renderMe(){const el=$("pg-me");const ws=W();const lvStats=[1,2,3,4,5,6,
   el.innerHTML=`<div class="band wrap"><h1 class="ph">ของฉัน</h1>
    <div class="cards three"><div class="card"><p class="sub">เรียนต่อเนื่อง</p><p class="big2">${streak}<small> วัน</small></p></div>
     <div class="card"><p class="sub">จำได้แล้ว</p><p class="big2">${Object.keys(SRS).filter(known).length}<small> คำ</small></p></div>
-    <div class="card"><p class="sub">ความแม่นในแบบทดสอบ</p><p class="big2">${q[1]?Math.round(q[0]/q[1]*100):0}<small>%</small></p><p class="sub">${q[1]} ข้อ</p></div></div>
+    <div class="card"><p class="sub">ความแม่นในการตอบ (แบบทดสอบ + ข้อสอบจำลอง)</p><p class="big2">${q[1]?Math.round(q[0]/q[1]*100):0}<small>%</small></p><p class="sub">${q[1]} ข้อ</p></div></div>
    <div class="cards two">
-    <div class="card"><b>กิจกรรม 7 วันล่าสุด</b><div class="week">${last7.map(([l,v])=>`<div><i style="height:${Math.round(v/mx*100)}%"></i><span>${esc(l)}</span><small>${v}</small></div>`).join("")}</div></div>
+    <div class="card"><b>กิจกรรม 7 วันล่าสุด</b><div class="week">${last7.map(([l,v])=>`<div><i class="${v?"":"z"}" style="height:${v?Math.max(4,Math.round(v/mx*100)):0}%"></i><span>${esc(l)}</span><small>${v}</small></div>`).join("")}</div></div>
     <div class="card"><b>ความแม่นแต่ละวรรณยุกต์</b>${[1,2,3,4,0].map(t=>{const v=tt[t]||[0,0];const p=v[1]?Math.round(v[0]/v[1]*100):0;return`<div class="trw"><span style="color:var(--t${t})">${t?"เสียง "+t:"เบา"}</span><div class="bar"><b style="width:${p}%;background:var(--t${t})"></b></div><span>${v[1]?p+"%":"—"}</span></div>`}).join("")}</div></div>
    <div class="card"><b>คำที่จำได้แต่ละระดับ</b>${lvStats.map(([l,a,k])=>`<div class="trw"><span>HSK ${LVN(l)}</span><div class="bar"><b style="width:${a?Math.round(k/a*100):0}%;background:var(--t3)"></b></div><span>${k}/${a}</span></div>`).join("")}</div>
    <h2 class="h2">คำที่บันทึกไว้ (${sv.length})</h2>${sv.length?`<div class="wl">${sv.map(w=>`<button class="chipw" data-open="${esc(K(w))}"><span class="zh">${esc(w.h)}</span> ${esc(first(w.th))}</button>`).join("")}</div><button class="pbtn" id="svF">ทบทวนคำที่บันทึกด้วยแฟลชการ์ด</button>`:`<div class="card soft"><p>ยังไม่มีคำที่บันทึกไว้ แตะ ★ ในหน้ารายละเอียดคำเพื่อบันทึก</p></div>`}
@@ -322,10 +439,15 @@ function renderMe(){const el=$("pg-me");const ws=W();const lvStats=[1,2,3,4,5,6,
   $("thm").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset.v;if(v==="auto")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=v;LS.set("hsk_theme",v);renderMe()};
   $("exp").onclick=()=>{const s=JSON.stringify({SAVED:[...SAVED],SRS,LOG,PLAN,MOCK});navigator.clipboard?.writeText(s).then(()=>$("meMsg").textContent="คัดลอกแล้ว เก็บไว้ในโน้ตได้",()=>$("meMsg").textContent="คัดลอกไม่ได้")};
   $("imp").onclick=()=>{const s=prompt("วางข้อมูลความคืบหน้าที่คัดลอกไว้");if(!s)return;try{const o=JSON.parse(s);SAVED=new Set(o.SAVED||[]);SRS=o.SRS||{};LOG=o.LOG||{};PLAN=o.PLAN||null;MOCK=o.MOCK||{};save();countdown();renderMe();$("meMsg").textContent="นำเข้าแล้ว"}catch(e){$("meMsg").textContent="ข้อมูลไม่ถูกต้อง"}};
-  $("rst").onclick=()=>{if($("rst").dataset.c!=="1"){$("rst").dataset.c="1";$("rst").textContent="แตะอีกครั้งเพื่อยืนยันการล้าง";return}SAVED=new Set;SRS={};LOG={};MOCK={};save();renderMe()}}
+  $("rst").onclick=()=>{if($("rst").dataset.c!=="1"){$("rst").dataset.c="1";$("rst").textContent="แตะอีกครั้งเพื่อยืนยันการล้าง";return}SAVED=new Set;SRS={};LOG={};MOCK={};try{for(const k of Object.keys(localStorage))if(k.startsWith("hsk_mprog"))localStorage.removeItem(k)}catch(e){}save();renderMe()}}
 
+/* ---------- today pill on vocab page ---------- */
+function todayPill(){let el=$("tpill");const band=document.querySelector("#pg-vocab .band");if(!band||!W().length)return;
+  if(!el){el=document.createElement("button");el.id="tpill";el.className="tpill";band.insertBefore(el,band.firstChild);el.onclick=()=>{location.hash=PLAN?"#plan":"#practice"}}
+  const g=LOG[today()]||{},due=dueList().length,p=planInfo(),goal=p?p.perDay:15,left=Math.max(0,goal-(g.n||0)),todo=due+left;
+  el.innerHTML=g.pd?`✓ ผ่านด่านวันนี้แล้ว <span>ดูเส้นทาง →</span>`:todo?`วันนี้: ทบทวน ${due} · คำใหม่ ${left} <span>${PLAN?"ไปด่านวันนี้":"เริ่มเรียน"} →</span>`:`วันนี้ครบตามเป้าแล้ว <span>เรียนเพิ่ม →</span>`}
 /* ---------- init ---------- */
 const th=LS.get("hsk_theme","auto");if(th!=="auto")document.documentElement.dataset.theme=th;
 countdown();route();
-addEventListener("hsk:data",()=>{VSET=null;countdown();const p=(location.hash||"#vocab").slice(1);if(p==="plan")renderPlan();if(p==="me")renderMe();if(p==="practice"&&!$("stage"))practiceHome()});
+addEventListener("hsk:data",()=>{VSET=null;countdown();todayPill();const p=(location.hash||"#vocab").slice(1);if(p==="plan")renderPlan();if(p==="me")renderMe();if(p==="practice"&&!$("stage"))practiceHome()});
 })();

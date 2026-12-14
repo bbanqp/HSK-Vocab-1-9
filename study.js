@@ -446,11 +446,13 @@ function renderMe(){const el=$("pg-me");const ws=W();const lvStats=[1,2,3,4,5,6,
    <h2 class="h2">ตั้งค่า</h2><div class="card"><div class="row"><span>ธีม</span><div class="seg" id="thm">${[["auto","อัตโนมัติ"],["light","สว่าง"],["dark","มืด"]].map(([v,l])=>`<button data-v="${v}" aria-pressed="${(document.documentElement.dataset.theme||"auto")===v}">${l}</button>`).join("")}</div></div>
     <div class="row"><span>เสียงอ่าน</span><div class="seg" id="sndm">${[["net","ออนไลน์ (ชัดกว่า)"],["tts","เสียงในเครื่อง"]].map(([v,l])=>`<button data-v="${v}" aria-pressed="${(localStorage.getItem("hsk_snd")||"net")===v}">${l}</button>`).join("")}</div></div>
     <div class="row"><span>ความเร็ว</span><div class="seg" id="sndr">${[["0.8","ช้า"],["1","ปกติ (แบบสอบ)"]].map(([v,l])=>`<button data-v="${v}" aria-pressed="${(localStorage.getItem("hsk_rate")||"1")===v}">${l}</button>`).join("")}</div><button class="pbtn ghost sm" id="sndt">🔊 ลองฟัง</button></div>
-    <p class="sub">เสียงออนไลน์ต้องต่อเน็ต ถ้าโหลดไม่ได้แอปจะสลับไปใช้เสียงในเครื่องให้เอง</p>
+    <p class="sub">คำศัพท์และแฟลชการ์ดใช้เสียงผู้หญิง · บทสนทนา 听力 สลับเสียงชาย/หญิง · <span id="vinfo"></span></p>
+    <p class="sub">ถ้าไม่พบเสียงชาย: ตั้งค่า iPhone → การช่วยการเข้าถึง → เนื้อหาที่พูด → เสียง → จีน (จีนแผ่นดินใหญ่) → ดาวน์โหลด "Li-Mu" แล้วเปิดแอปใหม่</p>
     <div class="row"><button class="pbtn ghost" id="exp">สำรองความคืบหน้า (คัดลอก)</button><button class="pbtn ghost" id="imp">นำเข้าความคืบหน้า</button><button class="pbtn bad" id="rst">ล้างความคืบหน้าทั้งหมด</button></div><p class="sub" id="meMsg"></p></div></div>`;
   $("svF")&&($("svF").onclick=()=>{location.hash="#practice";setTimeout(()=>flashStart("saved"),30)});
   const segSet=(id,key)=>{$(id).onclick=e=>{const b=e.target.closest("button");if(!b)return;try{localStorage.setItem(key,b.dataset.v)}catch(_){}$(id).querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b))}};segSet("sndm","hsk_snd");segSet("sndr","hsk_rate");
-  $("sndt").onclick=()=>speakLines([["女","你好，欢迎参加汉语水平考试。"],["男","请认真听录音。"]]);
+  const vi=()=>{const v=window.voiceInfo?voiceInfo():{};$("vinfo")&&($("vinfo").textContent=`เสียงชายในเครื่อง: ${v.male||"ไม่พบ"}${v.src?` · ล่าสุดเล่นจาก: ${v.src}`:""}`)};vi();
+  $("sndt").onclick=()=>{speakLines([["女","你好，欢迎参加汉语水平考试。"],["男","请认真听录音。"]]);setTimeout(vi,2500);setTimeout(vi,6000)};
   $("thm").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset.v;if(v==="auto")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=v;LS.set("hsk_theme",v);renderMe()};
   $("exp").onclick=()=>{const s=JSON.stringify({SAVED:[...SAVED],SRS,LOG,PLAN,MOCK});navigator.clipboard?.writeText(s).then(()=>$("meMsg").textContent="คัดลอกแล้ว เก็บไว้ในโน้ตได้",()=>$("meMsg").textContent="คัดลอกไม่ได้")};
   $("imp").onclick=()=>{const s=prompt("วางข้อมูลความคืบหน้าที่คัดลอกไว้");if(!s)return;try{const o=JSON.parse(s);SAVED=new Set(o.SAVED||[]);SRS=o.SRS||{};LOG=o.LOG||{};PLAN=o.PLAN||null;MOCK=o.MOCK||{};save();countdown();renderMe();$("meMsg").textContent="นำเข้าแล้ว"}catch(e){$("meMsg").textContent="ข้อมูลไม่ถูกต้อง"}};

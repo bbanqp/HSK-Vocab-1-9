@@ -408,7 +408,7 @@ const T1="āēīōūǖĀĒĪŌŪ",T2="áéíóúǘÁÉÍÓÚ",T3="ǎěǐǒǔǚǍ
 const GLOBE_MAX=120,MAP_MAX=600,LIST_STEP=200,UP=1.7;
 const RM=matchMedia("(prefers-reduced-motion:reduce)");
 let DATA={meta:{sets:1},words:[]},state={q:"",lv:"all",pos:"all",tier:"all",mode:"freq",view:"globe",sel:null,locked:false,nav:[]};
-const VER=window.VER="v1214a";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
+const VER=window.VER="v1214b";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
 const NBD=16,NBC=24,hk=s=>[...s].reduce((a,c)=>a+c.codePointAt(0),0)%NBD,cb=c=>c.codePointAt(0)%NBC;
 const detP={},detDone=new Set(),chP={},chDone=new Set();
 const fromArr=a=>{const w={h:a[0],p:a[1],th:a[2],lv:a[3],pos:a[4]?a[4].split(","):[],f:a[5],n:a[6]};if(a[7])w.id=a[7];return w};
@@ -432,22 +432,28 @@ const tone=x=>{for(const c of x){if(T1.includes(c))return 1;if(T2.includes(c))re
 const pyHtml=p=>String(p||"").split(/\s+/).map(x=>`<span style="color:var(--t${tone(x)})">${esc(x)}</span>`).join("");
 const pyFlat=p=>String(p||"").replace(/\s+/g,"");const plain=p=>pyFlat(p).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ü/g,"v").toLowerCase();
 const color=w=>state.mode==="freq"?css("--"+tier(w)):posOf(w.pos?.[0])[3];
-let ZHV=null;const zhVoice=()=>{try{if(ZHV)return ZHV;const vs=speechSynthesis.getVoices();ZHV=vs.find(v=>/^zh[-_]CN/i.test(v.lang)&&v.localService)||vs.find(v=>/^zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang)&&!/HK|TW/i.test(v.lang))||null;return ZHV}catch(e){return null}};
-try{speechSynthesis.addEventListener("voiceschanged",()=>{ZHV=null;zhVoice()});zhVoice()}catch(e){}
+let ZHV=null,ZHM;const MALE=/li-?mu|male|男|han\b|yu-?shu/i;
+const zhList=()=>{try{return speechSynthesis.getVoices().filter(v=>/^zh[-_](CN|Hans)/i.test(v.lang)||(/^zh/i.test(v.lang)&&!/HK|TW|yue/i.test(v.lang)))}catch(e){return[]}};
+const zhVoice=()=>{if(ZHV)return ZHV;const vs=zhList().filter(v=>!MALE.test(v.name));ZHV=vs.find(v=>/tingting|ting-ting/i.test(v.name))||vs.find(v=>v.localService)||vs[0]||null;return ZHV};
+const zhMale=()=>{if(ZHM!==undefined&&ZHM)return ZHM;ZHM=zhList().find(v=>/li-?mu/i.test(v.name))||zhList().find(v=>MALE.test(v.name))||null;return ZHM};
+window.voiceInfo=()=>({female:(zhVoice()||{}).name||"",male:(zhMale()||{}).name||"",src:window.SNDSRC||""});
+try{speechSynthesis.addEventListener("voiceschanged",()=>{ZHV=null;ZHM=undefined;zhVoice()});zhVoice()}catch(e){}
 try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
-const mkU=(t,rate=.8,pitch=1)=>{const u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";u.rate=rate;u.pitch=pitch;u.volume=1;const v=zhVoice();if(v)u.voice=v;return u};
+const mkU=(t,rate=.8,pitch=1,male=false)=>{const u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";u.rate=rate;u.pitch=1;u.volume=1;const v=male?(zhMale()||zhVoice()):zhVoice();try{if(v)u.voice=v}catch(e){}u._vn=v&&v.name;return u};
 const sayQ=us=>{try{const s=speechSynthesis;const go=()=>{for(const u of us)s.speak(u);if(s.paused)s.resume()};if(s.speaking||s.pending){s.cancel();setTimeout(go,80)}else go()}catch(e){}};
 const SND={get mode(){try{return localStorage.getItem("hsk_snd")||"net"}catch(e){return"net"}},get rate(){try{return+(localStorage.getItem("hsk_rate")||1)}catch(e){return 1}}};
 const AU=new Audio();AU.preload="auto";try{AU.setAttribute("playsinline","")}catch(e){}let AQG=0,NETBAD=0;
 const netUrl=t=>"https://dict.youdao.com/dictvoice?le=zh&audio="+encodeURIComponent(t);
-function ttsOne(it,cb){let fired=false;const fin=()=>{if(fired)return;fired=true;cb&&cb()};try{const s=speechSynthesis;const u=mkU(it.t,SND.rate*.85,it.who==="男"?.78:it.who==="女"?1.2:1);u.onend=fin;u.onerror=fin;if(s.speaking||s.pending){s.cancel();setTimeout(()=>s.speak(u),80)}else s.speak(u);setTimeout(fin,1500+it.t.length*420)}catch(e){fin()}}
+const SNDSRC2=it=>it.who==="男"?("เครื่อง (ชาย: "+((zhMale()||{}).name||"ไม่พบเสียงชาย")+")"):("เครื่อง ("+((zhVoice()||{}).name||"เสียงจีน")+")");
+function ttsOne(it,cb){let fired=false;const fin=()=>{if(fired)return;fired=true;cb&&cb()};try{const s=speechSynthesis;window.SNDSRC=SNDSRC2(it);const u=mkU(it.t,SND.rate*.9,1,it.who==="男");u.onend=fin;u.onerror=fin;if(s.speaking||s.pending){s.cancel();setTimeout(()=>s.speak(u),80)}else s.speak(u);setTimeout(fin,1500+it.t.length*420)}catch(e){fin()}}
 function stopAudio(){AQG++;try{AU.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
 function playSeq(items){stopAudio();const g=AQG;let i=0;
   const next=()=>{if(g!==AQG||i>=items.length)return;const it=items[i++];const after=()=>{if(g===AQG)setTimeout(next,i<items.length?(it.gap??550):0)};
+    if(it.who==="男"&&zhMale()){ttsOne(it,after);return}
     if(SND.mode!=="net"||NETBAD>=2||navigator.onLine===false){ttsOne(it,after);return}
     let done=false;const fb=()=>{if(done)return;done=true;clearTimeout(to);NETBAD++;ttsOne(it,after)};
     const to=setTimeout(()=>{if(AU.paused||AU.currentTime===0)fb()},6000);
-    AU.onended=()=>{if(done)return;done=true;clearTimeout(to);NETBAD=0;after()};AU.onerror=fb;
+    AU.onended=()=>{if(done)return;done=true;clearTimeout(to);NETBAD=0;window.SNDSRC="ออนไลน์ (Youdao)";after()};AU.onplaying=()=>{window.SNDSRC="ออนไลน์ (Youdao)"};AU.onerror=fb;
     try{AU.src=netUrl(it.t);AU.playbackRate=SND.rate;const p=AU.play();if(p&&p.catch)p.catch(fb)}catch(e){fb()}};
   next()}
 const say=t=>playSeq([{t}]);window.sayQ=sayQ;window.mkU=mkU;window.playSeq=playSeq;window.stopAudio=stopAudio;

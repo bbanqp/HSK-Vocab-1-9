@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>คำศัพท์ HSK 3.0</title>
 <meta name="theme-color" content="#1f2a44">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,6 +24,7 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:#121316;--paper:#191a1e;--ink:#ecebe7;--mute:#a3a3aa;--rule:#2c2d33;--grid:#1f2025;--hi:#ff5a6e;--mid:#4fb6c0;--lo:#8a8a93;--none:#6a6b74;--btn:#d23a50;--okb:#23803a;--t1:#ff6b63;--t2:#ffb02e;--t3:#5fd17a;--t4:#6ea8f0}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+html,body,button,a,input,select,label,.gb,.card{touch-action:manipulation}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{max-width:100%;overflow-x:hidden}@supports(overflow:clip){html,body{overflow-x:clip}}main,.top,.band{max-width:100vw}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai","Thonburi","Sukhumvit Set","Leelawadee UI","Tahoma","PingFang SC","Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
 .zh{font-family:"Noto Serif SC","Songti SC","STSong","Source Han Serif SC","SimSun",serif}
@@ -333,7 +334,7 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .pnode.cur{margin-top:30px}.pnode.cur .pdot{width:78px;height:78px;background:var(--btn);box-shadow:0 7px 0 color-mix(in srgb,var(--btn) 65%,#000);cursor:pointer;animation:pulse 2s ease-in-out infinite}
 .pnode.k-mock .pdot{border:3px solid var(--t2)}.pnode.k-exam .pdot{font-family:inherit}
 .pnode.lock .pdot{color:color-mix(in srgb,#fff 70%,var(--none))}
-.plab{font-size:12.5px;color:var(--mute);margin-top:4px}.path .lesson{width:100%;margin:10px 0 6px;text-align:left}.pnode.cur .plab{color:var(--hi);font-weight:700}
+.plab{font-size:12.5px;color:var(--mute);margin-top:4px;display:grid;text-align:center}.plab small{font-size:11px;opacity:.8}.pnode.sel .plab{color:var(--hi);font-weight:700}.pnode.done .pdot,.pnode.cur .pdot{cursor:pointer}.pnode.lock .pdot{cursor:pointer;opacity:.7}.path .lesson{width:100%;margin:10px 0 6px;text-align:left}.pnode.cur .plab{color:var(--hi);font-weight:700}
 .pstart{position:absolute;top:-30px;background:var(--paper);border:2px solid var(--btn);color:var(--hi);font-weight:700;font-size:13px;padding:2px 12px;border-radius:10px;white-space:nowrap}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.pnode.cur .pdot,.cele{animation:none}}
@@ -407,7 +408,7 @@ const T1="āēīōūǖĀĒĪŌŪ",T2="áéíóúǘÁÉÍÓÚ",T3="ǎěǐǒǔǚǍ
 const GLOBE_MAX=120,MAP_MAX=600,LIST_STEP=200,UP=1.7;
 const RM=matchMedia("(prefers-reduced-motion:reduce)");
 let DATA={meta:{sets:1},words:[]},state={q:"",lv:"all",pos:"all",tier:"all",mode:"freq",view:"globe",sel:null,locked:false,nav:[]};
-const VER=window.VER="v1212d";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
+const VER=window.VER="v1214a";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
 const NBD=16,NBC=24,hk=s=>[...s].reduce((a,c)=>a+c.codePointAt(0),0)%NBD,cb=c=>c.codePointAt(0)%NBC;
 const detP={},detDone=new Set(),chP={},chDone=new Set();
 const fromArr=a=>{const w={h:a[0],p:a[1],th:a[2],lv:a[3],pos:a[4]?a[4].split(","):[],f:a[5],n:a[6]};if(a[7])w.id=a[7];return w};
@@ -431,7 +432,25 @@ const tone=x=>{for(const c of x){if(T1.includes(c))return 1;if(T2.includes(c))re
 const pyHtml=p=>String(p||"").split(/\s+/).map(x=>`<span style="color:var(--t${tone(x)})">${esc(x)}</span>`).join("");
 const pyFlat=p=>String(p||"").replace(/\s+/g,"");const plain=p=>pyFlat(p).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ü/g,"v").toLowerCase();
 const color=w=>state.mode==="freq"?css("--"+tier(w)):posOf(w.pos?.[0])[3];
-const say=t=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";u.rate=.8;speechSynthesis.speak(u)}catch(e){}};
+let ZHV=null;const zhVoice=()=>{try{if(ZHV)return ZHV;const vs=speechSynthesis.getVoices();ZHV=vs.find(v=>/^zh[-_]CN/i.test(v.lang)&&v.localService)||vs.find(v=>/^zh[-_]CN/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang)&&!/HK|TW/i.test(v.lang))||null;return ZHV}catch(e){return null}};
+try{speechSynthesis.addEventListener("voiceschanged",()=>{ZHV=null;zhVoice()});zhVoice()}catch(e){}
+try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}
+const mkU=(t,rate=.8,pitch=1)=>{const u=new SpeechSynthesisUtterance(t);u.lang="zh-CN";u.rate=rate;u.pitch=pitch;u.volume=1;const v=zhVoice();if(v)u.voice=v;return u};
+const sayQ=us=>{try{const s=speechSynthesis;const go=()=>{for(const u of us)s.speak(u);if(s.paused)s.resume()};if(s.speaking||s.pending){s.cancel();setTimeout(go,80)}else go()}catch(e){}};
+const SND={get mode(){try{return localStorage.getItem("hsk_snd")||"net"}catch(e){return"net"}},get rate(){try{return+(localStorage.getItem("hsk_rate")||1)}catch(e){return 1}}};
+const AU=new Audio();AU.preload="auto";try{AU.setAttribute("playsinline","")}catch(e){}let AQG=0,NETBAD=0;
+const netUrl=t=>"https://dict.youdao.com/dictvoice?le=zh&audio="+encodeURIComponent(t);
+function ttsOne(it,cb){let fired=false;const fin=()=>{if(fired)return;fired=true;cb&&cb()};try{const s=speechSynthesis;const u=mkU(it.t,SND.rate*.85,it.who==="男"?.78:it.who==="女"?1.2:1);u.onend=fin;u.onerror=fin;if(s.speaking||s.pending){s.cancel();setTimeout(()=>s.speak(u),80)}else s.speak(u);setTimeout(fin,1500+it.t.length*420)}catch(e){fin()}}
+function stopAudio(){AQG++;try{AU.pause()}catch(e){}try{speechSynthesis.cancel()}catch(e){}}
+function playSeq(items){stopAudio();const g=AQG;let i=0;
+  const next=()=>{if(g!==AQG||i>=items.length)return;const it=items[i++];const after=()=>{if(g===AQG)setTimeout(next,i<items.length?(it.gap??550):0)};
+    if(SND.mode!=="net"||NETBAD>=2||navigator.onLine===false){ttsOne(it,after);return}
+    let done=false;const fb=()=>{if(done)return;done=true;clearTimeout(to);NETBAD++;ttsOne(it,after)};
+    const to=setTimeout(()=>{if(AU.paused||AU.currentTime===0)fb()},6000);
+    AU.onended=()=>{if(done)return;done=true;clearTimeout(to);NETBAD=0;after()};AU.onerror=fb;
+    try{AU.src=netUrl(it.t);AU.playbackRate=SND.rate;const p=AU.play();if(p&&p.catch)p.catch(fb)}catch(e){fb()}};
+  next()}
+const say=t=>playSeq([{t}]);window.sayQ=sayQ;window.mkU=mkU;window.playSeq=playSeq;window.stopAudio=stopAudio;
 const sk=w=>w._k||(w._k=[pyFlat(w.p).toLowerCase(),plain(w.p),String(w.th||"").toLowerCase()]);
 const shown=()=>{const q=state.q.trim().toLowerCase(),qp=q.replace(/\s/g,""),qn=qp.normalize("NFD").replace(/[\u0300-\u036f]/g,"");return DATA.words.filter(w=>(q||state.lv==="all"||String(w.lv)===state.lv)&&(q||state.pos==="all"||(w.pos||[]).includes(state.pos))&&(q||state.tier==="all"||tier(w)===state.tier)&&(!q||w.h.includes(q)||sk(w)[0].includes(qp)||sk(w)[1].includes(qn)||sk(w)[2].includes(q)||(w.en&&w.en.toLowerCase().includes(q)))).sort((a,b)=>b.f-a.f||(b.n||0)-(a.n||0)||a.lv-b.lv)};
 

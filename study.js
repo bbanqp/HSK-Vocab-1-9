@@ -253,8 +253,8 @@ async function mockBuild(lv,n){if(lv===7&&!W().some(w=>w.lv===7))await new Promi
   return{lv,n,secs:[["听力 ฟัง",L],["阅读 อ่าน",R],["书写 เขียน",Wt]]}}
 const REAL={4:1};let RM=null;
 const loadReal=()=>RM||(RM=(window.getJ?getJ("mock4.json"):fetch("mock4.json").then(r=>r.json())).catch(e=>{RM=null;throw e}));
-function mockHome(){runShell("ข้อสอบจำลอง HSK 3.0",`<div class="card"><b>HSK 4 · ข้อสอบจำลองรูปแบบจริง 13 ชุด</b><p class="sub">รูปแบบเดียวกับข้อสอบ HSK 3.0 ระดับ 4 ได้แก่ 听力 32 ข้อ (ราว 20 นาที), 阅读 32 ข้อ (30 นาที) และ 写作 6 ข้อ (25 นาที) เต็ม 300 ผ่าน 180 ระหว่างสอบไม่บอกเฉลย ดูเฉลยและบทพูดได้หลังส่ง</p><p class="sub">ชุด 4–13 อิงบทที่ 11–20 ของ New HSK Course 4B · หลังสอบมีสรุปคำ/ไวยากรณ์ที่ควรทบทวน</p>
-  <div class="row">${Array.from({length:13},(_,i)=>i+1).map(n=>{const r=MOCK[`4-${n}`],pr=LS.get(PKn(4,n),null),cont=!!pr;return`<div class="mset"><button class="pbtn ${r?(r.s>=180?"ok":"bad"):""}" data-real="${n}">ชุด ${n}<small>${cont?"ทำค้างไว้":r?`ล่าสุด ${r.s}/300`:"ยังไม่ได้ทำ"}</small></button>${r&&r.ans?`<button class="pbtn ghost sm" data-rev="${n}">ดูเฉลยล่าสุด</button>`:""}</div>`}).join("")}</div></div>
+function mockHome(){runShell("ข้อสอบจำลอง HSK 3.0",`<div class="card"><b>HSK 4 · ข้อสอบจำลองรูปแบบจริง 13 ชุด</b><p class="sub">รูปแบบเดียวกับข้อสอบ HSK 3.0 ระดับ 4 ได้แก่ 听力 32 ข้อ (ราว 20 นาที), 阅读 32 ข้อ (30 นาที) และ 写作 6 ข้อ (25 นาที) เต็ม 300 ผ่าน 180 ระหว่างสอบไม่บอกเฉลย ดูเฉลยและบทพูดได้หลังส่ง</p><p class="sub">ชุด 4–13 อิงเนื้อหา 4上 บท 1–10 + 4下 บท 11–20 (จับคู่บท) · หลังสอบมีสรุปคำ/ไวยากรณ์ที่ควรทบทวน</p>
+  <div class="msetgrid">${Array.from({length:13},(_,i)=>i+1).map(n=>{const r=MOCK[`4-${n}`],pr=LS.get(PKn(4,n),null),cont=!!pr;return`<div class="mset"><button class="pbtn ${r?(r.s>=180?"ok":"bad"):""}" data-real="${n}">ชุด ${n}<small>${cont?"ทำค้างไว้":r?`ล่าสุด ${r.s}/300`:"ยังไม่ได้ทำ"}</small></button>${r&&r.ans?`<button class="pbtn ghost sm" data-rev="${n}">ดูเฉลยล่าสุด</button>`:""}</div>`}).join("")}</div></div>
   <div class="card soft"><b>แบบฝึกรวมระดับอื่น</b><p class="sub">ระดับ 1–3, 5, 6, 7–9 ยังเป็นแบบฝึกที่สร้างจากคลังคำ ยังไม่ใช่รูปแบบข้อสอบจริง (กำลังทยอยทำเพิ่ม)</p>
   <div class="mgrid">${[1,2,3,5,6,7].map(l=>`<div><b>HSK ${LVN(l)}</b><div class="row">${[1,2,3].map(n=>{const r=MOCK[`${l}-${n}`];return`<button class="pbtn ${r?(r.s>=180?"ok":"bad"):"ghost"}" data-l="${l}" data-n="${n}">ชุด ${n}${r?`<small>${r.s}/300</small>`:""}</button>`}).join("")}</div></div>`).join("")}</div></div>`);
   $("stage").querySelectorAll("[data-l]").forEach(b=>b.onclick=async()=>{$("stage").innerHTML=`<div class="card center"><p>กำลังเตรียมแบบฝึก…</p></div>`;const T=await mockBuild(+b.dataset.l,+b.dataset.n);mockRun(T)});
@@ -262,7 +262,7 @@ function mockHome(){runShell("ข้อสอบจำลอง HSK 3.0",`<div c
 
 /* ---- real-format exam ---- */
 const ABCD="ABCDEF";
-function speakLines(lines){try{window.playSeq(lines.map(([who,t],i)=>({t,who,gap:t.startsWith("问")?900:700})))}catch(e){}}
+function speakLines(lines,onStart){try{window.playSeq(lines.map(([who,t],i)=>({t,who,gap:t.startsWith("问")?900:700})),onStart)}catch(e){}}
 function realBuild(S){const secs=[
    {k:"L",name:"听力 ฟัง",min:20,pages:[...S.L1.map(x=>({t:"L",x,qs:[x]})),...S.L2.map(x=>({t:"L",x,qs:x.qs||[x]}))]},
    {k:"R",name:"阅读 อ่าน",min:30,pages:[...S.R1a.i.map(x=>({t:"R1",bank:S.R1a.o,x,qs:[x]})),...S.R1b.i.map(x=>({t:"R1",bank:S.R1b.o,x,qs:[x]})),...S.R2.map(x=>({t:"R2",x,qs:x.qs})),...S.R3.map(x=>({t:"R3",x,qs:x.a.map((a,i)=>({a,i}))}))]},
@@ -321,7 +321,7 @@ function reviewHtml(secs,ans,wself,rub,scores){
   if(tags.length)classify(tags);
   else {const fb=[...(rev&&rev.words||[]).map(t=>({t,n:0})),...(rev&&rev.grammar||[]).map(t=>({t,n:0}))];if(fb.length)classify(fb);else{const w1=(secs[2]&&secs[2].pages||[]).filter(p=>p.t==="W1").map(p=>p.x&&p.x.w).filter(Boolean);vocab=w1.map(t=>({t,n:0,w:rvWordOf(t)}))}}
   let h=`<div class="card rvplan"><b>สิ่งที่ต้องทบทวนหลังสอบ</b>`;
-  if(meta&&meta.lesson)h+=`<p class="sub">บทที่ ${esc(meta.lesson)} · ${esc(meta.title||"")}${meta.titleTh?` — ${esc(meta.titleTh)}`:""}</p>`;
+  if(meta&&meta.lesson)h+=`<p class="sub">บทที่ ${meta.lessonA?`${esc(meta.lessonA)} + ${esc(meta.lesson)}`:esc(meta.lesson)} · ${esc(meta.title||"")}${meta.titleTh?` — ${esc(meta.titleTh)}`:""}</p>`;
   if(Array.isArray(scores)){
     const names=["听力 ฟัง","阅读 อ่าน","写作 เขียน"];
     const weak=names.filter((_,i)=>(scores[i]??100)<60);
@@ -368,13 +368,14 @@ function realStart(lv,n,S){const secs=realBuild(S);const pr=LS.get(PKn(lv,n),nul
     $("stage").innerHTML=`<div class="card center"><p><b>มีข้อสอบชุดนี้ที่ทำค้างไว้</b></p><p class="sub">ตอบไปแล้ว ${cnt} ข้อ · ค้างอยู่ที่พาร์ท ${pr.s+1}/3</p><div class="row center"><button class="pbtn" id="resume">ทำต่อจากเดิม</button><button class="pbtn ghost" id="restart">เริ่มใหม่</button></div></div>`;
     $("resume").onclick=()=>{MT={real:1,lv,n,secs,s:pr.s,p:pr.p,ans:new Map(pr.ans),plays:new Map(pr.plays),t0:pr.t0,st:Date.now()-Math.min(pr.el||0,secs[pr.s].min*6e4)};realShow()};$("restart").onclick=fresh;return}
   fresh()}
-function realIntro(){const z=MT,sc=z.secs[z.s];stopTTS();const nq=sc.pages.reduce((a,p)=>a+p.qs.length,0);
+function realIntro(){const z=MT,sc=z.secs[z.s];stopTTS();z.timeUp=false;const nq=sc.pages.reduce((a,p)=>a+p.qs.length,0);
   $("prog").textContent=`HSK ${z.lv} ชุด ${z.n}`;
   $("stage").innerHTML=`<div class="card center"><p class="sub">พาร์ทที่ ${z.s+1}/3</p><p class="big2">${esc(sc.name)}</p><p>${nq} ข้อ · ราว ${sc.min} นาที</p>
    <p class="sub">${sc.k==="L"?"กดฟังได้ 2 ครั้งต่อข้อ (สอบจริงเปิดให้ฟังครั้งเดียว) ฟังแล้วเลือกคำตอบ":sc.k==="R"?"เลือกคำตอบได้เลย ย้อนกลับไปแก้ในพาร์ทนี้ได้":"พิมพ์ประโยคภาษาจีน ใช้คีย์บอร์ดจีน (พินอิน หรือเขียนด้วยมือ) ของ iPhone ได้"}</p>
    <button class="pbtn" id="go">เริ่ม</button></div>`;$("go").onclick=()=>{z.st=Date.now();z.p=0;realShow()}}
 const tleft=()=>{const sc=MT.secs[MT.s],l=sc.min*60-Math.round((Date.now()-MT.st)/1000);return l};
-let TMR=0;function tick(){clearInterval(TMR);TMR=setInterval(()=>{if(!MT||!MT.real||!$("tm")){clearInterval(TMR);return}const l=tleft();$("tm").textContent=l>0?`${Math.floor(l/60)}:${String(l%60).padStart(2,"0")}`:"หมดเวลา";$("tm").classList.toggle("late",l<=60)},1000)}
+function timeUp(){const z=MT;if(!z||!z.real||z.done||z.timeUp)return;z.timeUp=true;clearInterval(TMR);stopTTS();if(z.s<2){z.s++;z.i=0;z.p=0;realIntro();window.scrollTo(0,0)}else{realGrade(true)}}
+let TMR=0;function tick(){clearInterval(TMR);TMR=setInterval(()=>{if(!MT||!MT.real||!$("tm")){clearInterval(TMR);return}const l=tleft();$("tm").textContent=l>0?`${Math.floor(l/60)}:${String(l%60).padStart(2,"0")}`:"หมดเวลา";$("tm").classList.toggle("late",l<=60);if(l<=0){clearInterval(TMR);timeUp()}},1000)}
 function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];stopTTS();realSave();
   const first=pg.qs[0].no,last=pg.qs[pg.qs.length-1].no;$("prog").innerHTML=`${esc(sc.name)} · ข้อ ${first}${last>first?"–"+last:""} <b id="tm" class="tm"></b>`;tick();
   const optList=(q,key)=>`<div class="opts col">${q.o.map((o,j)=>`<button class="opt left${z.ans.get(key)===j?" sel":""}" data-k="${key}" data-j="${j}"><b class="ab">${ABCD[j]}</b> ${esc(o)}</button>`).join("")}</div>`;
@@ -394,8 +395,9 @@ function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];stopTTS();realSav
   st.querySelectorAll("select[data-k]").forEach(s=>s.onchange=()=>{s.value===""?z.ans.delete(+s.dataset.k):z.ans.set(+s.dataset.k,+s.value);realSave()});
   const cc=()=>{const t=st.querySelector(".wta.big");if(t)$("cc").textContent=`${hanCount(t.value)} ตัวอักษร (ต้องการอย่างน้อย 80)`};
   st.querySelectorAll(".wta").forEach(t=>t.oninput=()=>{z.ans.set(+t.dataset.k,t.value);cc();clearTimeout(t._sv);t._sv=setTimeout(realSave,600)});cc();
-  if(pg.t==="L"){const key="p"+first,btn=$("play");const go=()=>{if(!btn.isConnected)return;const pl=(z.plays.get(key)||0)+1;if(pl>2)return;z.plays.set(key,pl);
-      speakLines([...(pg.x.d||pg.x.p),...pg.qs.map(q=>["","问："+q.q])]);btn.textContent="🔊 ฟังอีกครั้ง";btn.disabled=pl>=2;btn.nextElementSibling.textContent=`ฟังได้อีก ${2-pl} ครั้ง`};
+  if(pg.t==="L"){const key="p"+first,btn=$("play"),lines=[...(pg.x.d||pg.x.p),...pg.qs.map(q=>["","问："+q.q])];
+    const go=()=>{if(!btn.isConnected)return;const pl=z.plays.get(key)||0;if(pl>=2)return;let counted=false;const mark=()=>{if(counted||!btn.isConnected)return;counted=true;const n=(z.plays.get(key)||0)+1;z.plays.set(key,n);realSave();btn.textContent="🔊 ฟังอีกครั้ง";btn.disabled=n>=2;if(btn.nextElementSibling)btn.nextElementSibling.textContent=`ฟังได้อีก ${2-n} ครั้ง`};
+      btn.disabled=true;speakLines(lines,mark);setTimeout(()=>{if(!counted&&btn.isConnected){btn.disabled=false;btn.textContent=pl?"🔊 ฟังอีกครั้ง":"🔊 เริ่มฟัง"}},4000)};
     btn.onclick=go;if(!z.plays.get(key))setTimeout(go,350)}
   $("prev").onclick=()=>{z.p--;realShow();window.scrollTo(0,0)};
   $("nextp").onclick=()=>{if(!lastPage){z.p++;realShow();window.scrollTo(0,0);return}
@@ -404,11 +406,12 @@ function realShow(){const z=MT,sc=z.secs[z.s],pg=sc.pages[z.p];stopTTS();realSav
     stopTTS();if(z.s<2){z.s++;realIntro()}else realGrade()}}
 const hanCount=t=>(String(t||"").match(/[一-鿿]/g)||[]).length;
 const wAuto=(t,w)=>{t=String(t||"").trim();return t.includes(w)&&hanCount(t)>=Math.max(5,w.length+3)&&/[。！？!?]$/.test(t)};
-function realGrade(){const z=MT;const res=[0,0];const tot=[0,0];
+function realGrade(force){const z=MT;const res=[0,0];const tot=[0,0];
   z.secs.slice(0,2).forEach((sc,i)=>{for(const p of sc.pages)for(const q of p.qs){tot[i]++;if(z.ans.get(q.no)===q.a)res[i]++}});
   z.sc=[Math.round(res[0]/tot[0]*100),Math.round(res[1]/tot[1]*100)];z.raw=[res,tot];
-  const W=z.secs[2].pages;z.wself=W.slice(0,5).map(p=>wAuto(z.ans.get(p.qs[0].no),p.x.w));z.rub=[false,false,false,false];
-  z.rub[0]=hanCount(z.ans.get(W[5].qs[0].no))>=80;realWriting()}
+  const W=z.secs[2].pages;z.wself=W.slice(0,5).map(p=>wAuto(z.ans.get(p.qs[0].no),p.x.w));
+  const okLen=hanCount(z.ans.get(W[5].qs[0].no))>=80;z.rub=[okLen,okLen,okLen,okLen];
+  if(force){z.auto=true;realEnd()}else realWriting()}
 function realWriting(){const z=MT,W=z.secs[2].pages;$("prog").textContent="ตรวจพาร์ทเขียน";clearInterval(TMR);
   $("stage").innerHTML=`<div class="card"><b>ตรวจพาร์ทเขียนด้วยตัวเอง</b><p class="sub">พาร์ทเขียนตรวจอัตโนมัติได้ไม่แม่น แอปตรวจเบื้องต้นให้แล้ว (มีคำที่กำหนด, ยาวพอ, มีเครื่องหมายจบประโยค) เทียบกับตัวอย่างคำตอบ แล้วแก้ผลตรวจได้</p></div>
    ${W.slice(0,5).map((p,i)=>`<div class="card"><p class="qn">${p.qs[0].no}. คำ: <b class="zh">${esc(p.x.w)}</b></p><p class="zh ansl">คำตอบของคุณ: ${esc(z.ans.get(p.qs[0].no)||"—")}</p><p class="zh ansl ok2">ตัวอย่าง: ${esc(p.x.ex)}</p>
@@ -429,7 +432,7 @@ async function realReview(lv,n){const r=MOCK[`${lv}-${n}`];if(!r||!r.ans)return;
   try{const d=await loadReal();const secs=realBuild(d[String(lv)][n-1]);const rvHtml=reviewHtml(secs,new Map(r.ans),r.wself,r.rub,r.sec||null);
     $("stage").innerHTML=`<div class="card center"><p class="sub">HSK ${lv} ชุด ${n} · ทำเมื่อ ${esc(r.d)}</p><p class="big2">${r.s}<small>/300</small></p></div><h2 class="h2">เฉลยและบทพูด</h2>${rvHtml}${revHtml(secs,new Map(r.ans))}<div class="row center"><button class="pbtn" id="mh">กลับไปหน้าข้อสอบ</button></div>`;$("mh").onclick=mockHome;bindReview();window.scrollTo(0,0)}
   catch(e){$("stage").innerHTML=`<div class="card center"><p>เปิดเฉลยไม่ได้</p></div>`}}
-function realEnd(){const z=MT;const ws=Math.round(z.wself.filter(Boolean).length*12+z.rub.filter(Boolean).length*10);const sc=[...z.sc,ws],tot=sc.reduce((a,b)=>a+b,0);
+function realEnd(){clearInterval(TMR);const z=MT;const ws=Math.round(z.wself.filter(Boolean).length*12+z.rub.filter(Boolean).length*10);const sc=[...z.sc,ws],tot=sc.reduce((a,b)=>a+b,0);
   MOCK[`${z.lv}-${z.n}`]={s:tot,sec:sc,d:today(),t:Date.now(),m:Math.round((Date.now()-z.t0)/6e4),real:1,ans:[...z.ans].filter(([k,v])=>typeof v==="number"),raw:z.raw,wself:z.wself,rub:z.rub};z.done=1;try{localStorage.removeItem(PKn(z.lv,z.n))}catch(e){}log("m");save();$("prog").textContent="";
   const rev=revHtml(z.secs,z.ans);const rvHtml=reviewHtml(z.secs,z.ans,z.wself,z.rub,sc);
   $("stage").innerHTML=`<div class="card center"><p class="sub">HSK 4 ข้อสอบจำลองชุด ${z.n}</p><p class="big2">${tot}<small>/300</small></p><p>${tot>=180?"ผ่านเกณฑ์ (180)":"ยังไม่ถึงเกณฑ์ผ่าน 180"} ${tot>=250?"· ถึงเป้า 250+ แล้ว":`· ห่างเป้า 250 อีก ${Math.max(0,250-tot)} คะแนน`}</p>
@@ -546,9 +549,9 @@ function renderMe(){const el=$("pg-me");const ws=W();const lvStats=[1,2,3,4,5,6,
   const vi=()=>{const v=window.voiceInfo?voiceInfo():{};$("vinfo")&&($("vinfo").textContent=`เสียงชายในเครื่อง: ${v.male||"ไม่พบ"}${v.src?` · ล่าสุดเล่นจาก: ${v.src}`:""}`)};vi();
   $("sndt").onclick=()=>{speakLines([["女","你好，欢迎参加汉语水平考试。"],["男","请认真听录音。"]]);setTimeout(vi,2500);setTimeout(vi,6000)};
   $("thm").onclick=e=>{const b=e.target.closest("button");if(!b)return;const v=b.dataset.v;if(v==="auto")delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=v;LS.set("hsk_theme",v);renderMe()};
-  $("exp").onclick=()=>{const s=JSON.stringify({SAVED:[...SAVED],SRS,LOG,PLAN,MOCK});navigator.clipboard?.writeText(s).then(()=>$("meMsg").textContent="คัดลอกแล้ว เก็บไว้ในโน้ตได้",()=>$("meMsg").textContent="คัดลอกไม่ได้")};
-  $("imp").onclick=()=>{const s=prompt("วางข้อมูลความคืบหน้าที่คัดลอกไว้");if(!s)return;try{const o=JSON.parse(s);SAVED=new Set(o.SAVED||[]);SRS=o.SRS||{};LOG=o.LOG||{};PLAN=o.PLAN||null;MOCK=o.MOCK||{};save();countdown();renderMe();$("meMsg").textContent="นำเข้าแล้ว"}catch(e){$("meMsg").textContent="ข้อมูลไม่ถูกต้อง"}};
-  $("rst").onclick=()=>{if($("rst").dataset.c!=="1"){$("rst").dataset.c="1";$("rst").textContent="แตะอีกครั้งเพื่อยืนยันการล้าง";return}SAVED=new Set;SRS={};LOG={};MOCK={};try{for(const k of Object.keys(localStorage))if(k.startsWith("hsk_mprog"))localStorage.removeItem(k)}catch(e){}save();renderMe()}}
+  $("exp").onclick=()=>{const MP={};try{for(const k of Object.keys(localStorage))if(k.startsWith("hsk_mprog"))MP[k]=JSON.parse(localStorage.getItem(k))}catch(e){}const s=JSON.stringify({v:2,SAVED:[...SAVED],SRS,LOG,PLAN,MOCK,TOT,MPROG:MP});navigator.clipboard?.writeText(s).then(()=>$("meMsg").textContent="คัดลอกแล้ว เก็บไว้ในโน้ตได้",()=>$("meMsg").textContent="คัดลอกไม่ได้")};
+  $("imp").onclick=()=>{const s=prompt("วางข้อมูลความคืบหน้าที่คัดลอกไว้");if(!s)return;try{const o=JSON.parse(s);SAVED=new Set(o.SAVED||[]);SRS=o.SRS||{};LOG=o.LOG||{};PLAN=o.PLAN||null;MOCK=o.MOCK||{};TOT=o.TOT||{};try{for(const k of Object.keys(localStorage))if(k.startsWith("hsk_mprog"))localStorage.removeItem(k);for(const [k,v] of Object.entries(o.MPROG||{}))localStorage.setItem(k,JSON.stringify(v));localStorage.setItem("hsk_tot",JSON.stringify(TOT))}catch(e){}save();countdown();renderMe();$("meMsg").textContent="นำเข้าแล้ว"}catch(e){$("meMsg").textContent="ข้อมูลไม่ถูกต้อง"}};
+  $("rst").onclick=()=>{if($("rst").dataset.c!=="1"){$("rst").dataset.c="1";$("rst").textContent="แตะอีกครั้งเพื่อยืนยันการล้าง";return}SAVED=new Set;SRS={};LOG={};MOCK={};PLAN=null;TOT={};try{for(const k of Object.keys(localStorage))if(k.startsWith("hsk_mprog"))localStorage.removeItem(k);localStorage.removeItem("hsk_tot")}catch(e){}save();countdown();renderMe()}}
 
 /* ---------- today pill on vocab page ---------- */
 function todayPill(){let el=$("tpill");const band=document.querySelector("#pg-vocab .band");if(!band||!W().length)return;

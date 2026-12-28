@@ -339,6 +339,51 @@ details>summary{list-style:none}details>summary::-webkit-details-marker{display:
 .pstart{position:absolute;top:-30px;background:var(--paper);border:2px solid var(--btn);color:var(--hi);font-weight:700;font-size:13px;padding:2px 12px;border-radius:10px;white-space:nowrap}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.pnode.cur .pdot,.cele{animation:none}}
+
+/* ---- v1230a visual polish: depth, gradients, micro-interactions ---- */
+::selection{background:color-mix(in srgb,var(--hi) 20%,transparent)}
+.top{box-shadow:0 8px 24px -20px rgb(0 0 0/.45)}
+.seal{background:linear-gradient(150deg,color-mix(in srgb,var(--hi) 82%,#ff9a3d),var(--hi));box-shadow:inset 0 0 0 2px rgb(255 255 255/.28),0 5px 14px -6px color-mix(in srgb,var(--hi) 60%,transparent)}
+.tabs a{transition:color .18s,background .18s,box-shadow .18s}
+.tabs a:hover{color:var(--ink);background:color-mix(in srgb,var(--paper) 72%,transparent)}
+.tabs a[aria-current=page]{box-shadow:inset 0 0 0 1px var(--rule),0 3px 10px -6px rgb(0 0 0/.35)}
+.card{box-shadow:0 1px 2px rgb(20 18 15/.04),0 10px 26px -20px rgb(20 18 15/.3);transition:box-shadow .2s,border-color .2s,transform .15s}
+.card.act:hover{border-color:color-mix(in srgb,var(--hi) 42%,var(--rule));box-shadow:0 2px 5px rgb(20 18 15/.06),0 16px 32px -18px color-mix(in srgb,var(--hi) 42%,transparent)}
+.card.act:active{transform:translateY(0) scale(.99)}
+.ic{background:linear-gradient(150deg,color-mix(in srgb,var(--hi) 15%,var(--paper)),color-mix(in srgb,var(--hi) 5%,var(--paper)));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hi) 16%,transparent)}
+.pbtn{background-image:linear-gradient(180deg,color-mix(in srgb,#fff 13%,var(--btn)),var(--btn));box-shadow:0 1px 2px rgb(20 18 15/.14),0 7px 18px -9px color-mix(in srgb,var(--btn) 70%,transparent);transition:transform .12s,box-shadow .18s,filter .18s,border-color .18s}
+.pbtn:hover:not(:disabled){filter:brightness(1.07)}
+.pbtn:active:not(:disabled){transform:translateY(1px) scale(.985);box-shadow:0 1px 2px rgb(20 18 15/.16)}
+.pbtn.ok{background-image:linear-gradient(180deg,color-mix(in srgb,#fff 13%,var(--okb)),var(--okb));box-shadow:0 1px 2px rgb(20 18 15/.14),0 7px 18px -9px color-mix(in srgb,var(--okb) 65%,transparent)}
+.pbtn.ghost{background-image:linear-gradient(180deg,color-mix(in srgb,#fff 6%,var(--paper)),var(--paper));box-shadow:0 1px 2px rgb(20 18 15/.06)}
+.pbtn.bad{background-image:none;box-shadow:none}
+.pbtn:disabled{background-image:none;box-shadow:none}
+.lvs button{transition:border-color .15s,color .15s,background .15s,transform .12s}
+.lvs button:hover{border-color:var(--mid);color:var(--mid)}
+.lvs button:active{transform:scale(.97)}
+.seg button,.btn{transition:background .15s,color .15s,border-color .15s}
+.seg button:hover,.btn:hover{border-color:var(--mid)}
+input[type=search],select,textarea,input[type=date]{transition:border-color .15s,box-shadow .15s}
+input[type=search]:focus,select:focus,textarea:focus,input[type=date]:focus{border-color:var(--mid);box-shadow:0 0 0 3px color-mix(in srgb,var(--mid) 16%,transparent);outline:none}
+tbody tr{transition:background .12s}
+tbody tr:hover{background:color-mix(in srgb,var(--mid) 6%,var(--paper))}
+.chip{background:color-mix(in srgb,var(--mid) 6%,transparent)}
+.flash{background:radial-gradient(120% 80% at 50% -8%,color-mix(in srgb,var(--hi) 5%,transparent),transparent 62%)}
+.fz{text-shadow:0 3px 16px color-mix(in srgb,var(--ink) 10%,transparent)}
+.sheet{box-shadow:0 1px 2px rgb(20 18 15/.05),0 28px 64px -34px rgb(20 18 15/.45)}
+.bar{box-shadow:inset 0 1px 2px rgb(20 18 15/.14)}
+.bar b{background-image:linear-gradient(180deg,rgb(255 255 255/.24),rgb(255 255 255/0) 65%)}
+.rvtag{transition:transform .12s,border-color .15s}.rvtag:hover{transform:translateY(-1px);border-color:var(--mid)}
+details summary{transition:color .15s}details summary:hover{color:var(--hi)}
+.sug{box-shadow:0 12px 36px -12px rgb(20 18 15/.4),0 0 0 1px color-mix(in srgb,var(--rule) 60%,transparent)}
+.pdot{transition:filter .15s}.pnode.cur .pdot:hover{filter:brightness(1.08)}
+.page.on{animation:pageIn .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes pageIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+*::-webkit-scrollbar{width:11px;height:11px}
+*::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 34%,transparent);border-radius:99px;border:3px solid transparent;background-clip:content-box}
+*::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--mute) 55%,transparent);background-clip:content-box}
+*::-webkit-scrollbar-track{background:transparent}
+@media(prefers-reduced-motion:reduce){.page.on{animation:none}.pbtn,.card,.lvs button,.rvtag,.pdot{transition:none}}
 </style>
 </head>
 <body>
@@ -409,13 +454,13 @@ const T1="āēīōūǖĀĒĪŌŪ",T2="áéíóúǘÁÉÍÓÚ",T3="ǎěǐǒǔǚǍ
 const GLOBE_MAX=120,MAP_MAX=600,LIST_STEP=200,UP=1.7;
 const RM=matchMedia("(prefers-reduced-motion:reduce)");
 let DATA={meta:{sets:1},words:[]},state={q:"",lv:"all",pos:"all",tier:"all",mode:"freq",view:"globe",sel:null,locked:false,nav:[]};
-const VER=window.VER="v1229b";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
+const VER=window.VER="v1230a";const STROKES={},strokeP={};let CHARS={},WMAP={};const CH=()=>CHARS;
 const NBD=16,NBC=24,hk=s=>[...s].reduce((a,c)=>a+c.codePointAt(0),0)%NBD,cb=c=>c.codePointAt(0)%NBC;
 const detP={},detDone=new Set(),chP={},chDone=new Set();
 const fromArr=a=>{const w={h:a[0],p:a[1],th:a[2],lv:a[3],pos:a[4]?a[4].split(","):[],f:a[5],n:a[6]};if(a[7])w.id=a[7];return w};
 const netJ=(u,ms)=>{const ac=window.AbortController?new AbortController():null,t=setTimeout(()=>ac&&ac.abort(),ms);return fetch(u,ac?{signal:ac.signal}:{}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).finally(()=>clearTimeout(t))};
 let HFP=null;window.setHF=L=>{HFP=Promise.resolve(L)};const HF=()=>HFP||(HFP=(window.caches?caches.open("hsk-meta").then(c=>c.match("files.json")).then(r=>r?r.json():null).catch(()=>null):Promise.resolve(null)).then(L=>{if(!L)HFP=null;return L}));
-let LD="",BOOT="loading";const EMPTY=()=>`<div class="gbox">${BOOT==="ok"?"ไม่พบคำที่ตรงกับตัวกรอง":BOOT==="fail"?`<b>โหลดรายการคำศัพท์ไม่ได้</b><small>${esc(String(LD||"เน็ตช้าหรือหลุด").replace(/\?h=[0-9a-f]+/g,""))}</small><span>เช็กเน็ต/VPN แล้วกดลองใหม่</span><button class="pbtn" data-boot>ลองใหม่</button>`:BOOT==="slow"?`<span>กำลังโหลดคำศัพท์… เน็ตช้ากว่าปกติ</span><button class="pbtn ghost" data-boot>ลองใหม่</button>`:"กำลังโหลดคำศัพท์…"}</div>`;const getJ=(u,ms=20000)=>HF().then(L=>{if(!L||!L.files){LD=u+": ไม่มีรายการไฟล์ในเครื่อง";return null}if(!L.files[u]){LD=u+": ไม่อยู่ในรายการ";return null}const k=new URL(u+"?h="+L.files[u],location.href.replace(/[^/?#]*([?#].*)?$/,"")).href;return caches.open("hsk-files-v1229b").then(c=>c.match(k)).then(r=>{if(!r){LD=u+": ไม่เจอในเครื่อง ("+k+")";return null}return r.json()})}).catch(e=>{LD=u+": อ่านในเครื่องไม่ได้ "+e;return null}).then(j=>j||netJ(u,ms).catch(e=>{throw new Error(LD+" · เน็ต: "+(e&&e.name==="AbortError"?"หมดเวลา":e&&e.message||e))}));
+let LD="",BOOT="loading";const EMPTY=()=>`<div class="gbox">${BOOT==="ok"?"ไม่พบคำที่ตรงกับตัวกรอง":BOOT==="fail"?`<b>โหลดรายการคำศัพท์ไม่ได้</b><small>${esc(String(LD||"เน็ตช้าหรือหลุด").replace(/\?h=[0-9a-f]+/g,""))}</small><span>เช็กเน็ต/VPN แล้วกดลองใหม่</span><button class="pbtn" data-boot>ลองใหม่</button>`:BOOT==="slow"?`<span>กำลังโหลดคำศัพท์… เน็ตช้ากว่าปกติ</span><button class="pbtn ghost" data-boot>ลองใหม่</button>`:"กำลังโหลดคำศัพท์…"}</div>`;const getJ=(u,ms=20000)=>HF().then(L=>{if(!L||!L.files){LD=u+": ไม่มีรายการไฟล์ในเครื่อง";return null}if(!L.files[u]){LD=u+": ไม่อยู่ในรายการ";return null}const k=new URL(u+"?h="+L.files[u],location.href.replace(/[^/?#]*([?#].*)?$/,"")).href;return caches.open("hsk-files-v1230a").then(c=>c.match(k)).then(r=>{if(!r){LD=u+": ไม่เจอในเครื่อง ("+k+")";return null}return r.json()})}).catch(e=>{LD=u+": อ่านในเครื่องไม่ได้ "+e;return null}).then(j=>j||netJ(u,ms).catch(e=>{throw new Error(LD+" · เน็ต: "+(e&&e.name==="AbortError"?"หมดเวลา":e&&e.message||e))}));
 const loadDet=w=>{if(!DATA.split)return Promise.resolve();const b=hk(K(w));return detP[b]||(detP[b]=getJ(`det-${b}.json`).then(o=>{for(const k in o){const x=WMAP[k];if(x)Object.assign(x,o[k])}detDone.add(b)}).catch(e=>{delete detP[b];throw e}))};
 const loadChars=s=>{if(!DATA.split)return Promise.resolve();return Promise.all([...new Set([...s].map(cb))].map(b=>chP[b]||(chP[b]=getJ(`chars-${b}.json`).then(o=>{Object.assign(CHARS,o);chDone.add(b)}).catch(e=>{delete chP[b];throw e}))))};
 const ensureChars=s=>loadChars(s).then(()=>{const comp=[...s].flatMap(c=>CHARS[c]?.d||[]).join("");return comp?loadChars(comp):null});
@@ -687,7 +732,7 @@ if(saved)okBoot(saved);else boot();
 </script>
 <script>
 try{if("serviceWorker" in navigator&&window.caches&&(location.protocol==="https:"||location.hostname==="localhost")&&window.top===window&&!/claude/.test(location.hostname)){
-  const sw=navigator.serviceWorker,off=document.getElementById("off"),had=!!sw.controller,C="hsk-files-v1229b";
+  const sw=navigator.serviceWorker,off=document.getElementById("off"),had=!!sw.controller,C="hsk-files-v1230a";
   let busy=false,again=false,last=Date.now();const V2=" · "+(window.VER||"");
   const MIR=(()=>{const hn=location.hostname;if(!hn.endsWith(".github.io"))return[];const u=hn.split(".")[0],r=location.pathname.split("/").filter(Boolean)[0];if(!r||r.includes("."))return[];return["cdn","fastly","gcore"].map(x=>`https://${x}.jsdelivr.net/gh/${u}/${r}@main/`)})();
   const tget=(u,ms)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);return fetch(u,{cache:"no-store",signal:ac.signal}).then(r=>{if(!r.ok)throw 0;return r}).finally(()=>clearTimeout(t))};
